@@ -1,0 +1,238 @@
+import {Battle,W,H,clamp} from './battle.js'
+import {Music} from './music.js'
+import {render} from './scene.js'
+import {drawLogo} from './logo.js'
+
+const $=id=>document.getElementById(id)
+const screen=$('screen'), ctx=screen.getContext('2d',{alpha:false})
+const music=new Music()
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+let mode='title',game,input,lastTime,accum=0,ending=0
+const fixed=1/120
+const keys=new Set(), contacts=new Map()
+let hover=null,tap=null,jump=false
+const jumpKeys=['Space','ArrowUp','KeyW']
+const gameKeys=[...jumpKeys,'ArrowLeft','ArrowRight','KeyA','KeyD']
+function read(key){try{return localStorage.getItem('lunaburst.'+key)}catch{return null}}
+function write(key,v){try{localStorage.setItem('lunaburst.'+key,v)}catch{}}
+let highScore=Number(read('best'))||0
+const score=v=>String(v).padStart(6,'0')
+$('best').textContent=score(highScore)
+const isMobile=()=>document.body.classList.contains('mobile')
+document.body.classList.toggle('mobile',matchMedia('(any-pointer: coarse)').matches||navigator.maxTouchPoints>0)
+drawLogo($('logo'))
+$('smallLogo').getContext('2d').drawImage($('logo'),0,0)
+for(let i=0;i<28;i++){
+  const el=document.createElement('i')
+  const size=(i%7===0?1.3:.45)+(i%9)*.07
+  el.style.cssText='left:'+((i*17.791)%100)+'%;top:'+((i*31.37)%95)+'%;--s:'+(i%3?'#ffffec':'#73feff')+';width:'+size+'vw;height:'+size+'vw;animation-delay:-'+((i*.79)%5)+'s'
+  $('sparkles').append(el)
+}
+function setAudio(value){
+  music.enable(value)
+  $('sound').setAttribute('aria-pressed',value)
+  write('sound',+value)
+}
+setAudio(read('sound')!=='0')
+function unlock(e){
+  if(e.pointerType==='touch')document.body.classList.add('mobile')
+  if(!music.ctx||music.ctx.state!=='running')music.unlock()
+}
+window.addEventListener('pointerdown',unlock,true)
+window.addEventListener('keydown',unlock,true)
+$('sound').onclick=()=>{
+  setAudio(!music.enabled)
+  if(music.enabled){music.unlock();music.fx('select')}
+}
+const full=$('expand'), root=document.documentElement
+if(!(root.requestFullscreen||root.webkitRequestFullscreen))full.hidden=true
+full.onclick=async()=>{
+  try{
+    if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
+    else await (root.requestFullscreen||root.webkitRequestFullscreen).call(root)
+  }catch{full.hidden=true}
+}
+function resetControls(){
+  contacts.clear()
+  keys.clear()
+  hover=tap=null
+  jump=false
+  input={}
+  for(const button of $('pad').children)button.classList.remove('down')
+}
+function wake(){
+  lastTime=performance.now()
+  accum=0
+  music.pause(false)
+  if(document.activeElement?.tagName==='BUTTON')document.activeElement.blur()
+}
+function setMode(name){
+  mode=name
+  resetControls()
+  $('title').hidden=name!=='title'
+  $('arena').hidden=name==='title'
+  $('dialog').hidden=name==='play'||name==='title'||name==='ending'
+  $('pause').hidden=name!=='play'
+  $('help').hidden=true
+  document.body.classList.toggle('playing',name!=='title')
+  $('pad').hidden=name!=='play'
+  $('tools').hidden=name==='ending'
+  $('result').hidden=$('retry').hidden=name!=='result'
+  $('resume').hidden=$('info').hidden=name!=='pause'
+  if(name==='play'||name==='title')wake()
+}
+function start(){
+  setMode('play')
+  game=new Battle(name=>{
+    if(name==='boss')music.track('boss')
+    music.fx(name)
+  })
+  music.track('game');music.fx('start')
+  $('notice').textContent='← → 移動　 SPACE ジャンプ　 長押しで連射'
+  $('notice').hidden=false
+  render(ctx,game,input)
+}
+function pause(){
+  if(mode!=='play')return
+  setMode('pause')
+  music.pause(true)
+  $('caption').textContent='PAUSE'
+  $('resume').focus({preventScroll:true})
+}
+function resume(){
+  if(mode==='pause'&&$('help').hidden)setMode('play')
+}
+function finish(){
+  setMode('ending')
+  ending=.94
+  music.track('silent')
+  music.fx(game.outcome)
+  const win=game.outcome==='win'
+  $('caption').textContent=win?'ALL CLEAR!':'GAME OVER'
+  $('result').innerHTML='SCORE　<b>'+score(game.score)+'</b><br>WAVE　<b>'+game.wave+'/5</b>　 BEST CHAIN　<b>'+game.bestCombo+'</b>'
+  if(game.score>highScore){
+    highScore=game.score;write('best',highScore)
+    $('best').textContent=score(highScore)
+    $('result').innerHTML+='<br><em>NEW HI-SCORE!</em>'
+  }
+}
+function help(){
+  $('help').hidden=false
+  $('back').focus({preventScroll:true})
+  music.fx('select')
+}
+function dismiss(){
+  $('help').hidden=true
+  music.fx('select')
+  $(mode==='pause'?'info':'how').focus({preventScroll:true})
+}
+$('start').onclick=$('retry').onclick=start
+$('pause').onclick=pause
+$('resume').onclick=resume
+$('home').onclick=()=>{setMode('title');music.track('menu');music.fx('select')}
+$('info').onclick=$('how').onclick=help
+$('back').onclick=dismiss
+window.addEventListener('blur',pause)
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pause()
+  music.pause(document.hidden||mode==='pause')
+})
+window.addEventListener('resize',()=>{if(mode==='play')resetControls()})
+window.addEventListener('keydown',e=>{
+  const key=e.code
+  if(e.ctrlKey||e.metaKey||e.altKey)return
+  if(key==='Escape'||key==='KeyP'){
+    if(e.repeat)return
+    if(!$('help').hidden)dismiss()
+    else if(mode==='pause')resume()
+    else pause()
+    return
+  }
+  if(!$('help').hidden)return
+  if(mode!=='play'){
+    if((key==='Enter'||key==='Space')&&!e.repeat&&e.target.tagName!=='BUTTON'){
+      e.preventDefault()
+      if(mode==='title'||mode==='result')start()
+      else resume()
+    }
+    return
+  }
+  if(!gameKeys.includes(key))return
+  e.preventDefault()
+  keys.add(key)
+  if(jumpKeys.includes(key)&&!e.repeat)jump=true
+})
+window.addEventListener('keyup',e=>keys.delete(e.code))
+
+// Contacts retain their role after dragging off the original control.
+function point(e){
+  const r=screen.getBoundingClientRect()
+  return {x:clamp((e.clientX-r.left)*W/r.width,0,W),y:clamp((e.clientY-r.top)*H/r.height,0,H)}
+}
+function beginContact(e){
+  if(mode!=='play'||e.button!==0)return
+  e.preventDefault()
+  const el=e.currentTarget
+  el.setPointerCapture(e.pointerId)
+  const role=el===screen?'aim':el.id
+  const p={role,y0:e.clientY}
+  if(role==='aim'){
+    p.target=tap=point(e)
+    hover=null
+  }else if(role==='jump')jump=true
+  contacts.set(e.pointerId,p)
+}
+function moveContact(e){
+  if(mode!=='play')return
+  const p=contacts.get(e.pointerId)
+  if(p?.role==='aim')p.target=point(e)
+  else if(p&&(p.role==='left'||p.role==='right')){
+    const left=$('left').getBoundingClientRect(),right=$('right').getBoundingClientRect()
+    p.role=e.clientX<(left.right+right.left)/2?'left':'right'
+    const dy=p.y0-e.clientY
+    if(!p.up&&dy>left.height*.45){jump=true;p.up=true}
+    if(p.up&&dy<left.height*.22)p.up=false
+  }else if(!p&&e.pointerType==='mouse'&&e.target===screen)hover=point(e)
+}
+function endContact(e){
+  if(!contacts.has(e.pointerId))return
+  const p=contacts.get(e.pointerId)
+  if(e.type==='pointerup'&&e.pointerType==='mouse'&&p.role==='aim')hover=point(e)
+  if(e.type!=='pointerup'&&p.role==='aim')tap=null
+  contacts.delete(e.pointerId)
+}
+for(const el of [screen,...$('pad').children]){
+  el.onpointerdown=beginContact
+  el.onpointermove=moveContact
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=endContact
+  el.oncontextmenu=e=>e.preventDefault()
+}
+screen.onpointerleave=()=>{hover=null}
+function poll(){
+  const touches=[...contacts.values()]
+  const held=k=>touches.some(p=>p.role===k)
+  const aim=touches.filter(p=>p.role==='aim').at(-1)?.target||tap
+  for(const el of $('pad').children)el.classList.toggle('down',held(el.id))
+  input={left:held('left')||keys.has('ArrowLeft')||keys.has('KeyA'),
+    right:held('right')||keys.has('ArrowRight')||keys.has('KeyD'),
+    jump,aim:aim||hover,fire:!!aim}
+}
+function frame(time){
+  requestAnimationFrame(frame)
+  if(mode!=='play'&&mode!=='ending')return
+  const dt=clamp((time-lastTime)/1000,0,.1)
+  lastTime=time
+  if(mode==='play')poll()
+  accum+=dt
+  while(accum>=fixed){
+    game.tick(fixed,input)
+    jump=input.jump=false
+    tap=null
+    accum-=fixed
+    if(mode==='play'&&game.outcome)finish()
+  }
+  render(ctx,game,input,reduce.matches)
+  if(!$('notice').hidden&&(game.t>8||game.score>0||isMobile()))$('notice').hidden=true
+  if(mode==='ending'&&(ending-=dt)<=0)setMode('result')
+}
+requestAnimationFrame(frame)

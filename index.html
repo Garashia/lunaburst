@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0740">
+<meta name="description" content="ドット絵の魔女と三日月の魔法銃。タッチした場所に星弾を連射する、一画面ラン＆ガン。">
+<title>LUNA BURST ｜ ルナバースト</title>
+<link rel="icon" href="./assets/star.svg">
+<link rel="preload" href="./assets/pixel.woff2" as="font" crossorigin>
+<link rel="preload" href="./assets/title.webp" as="image">
+<link rel="stylesheet" href="./game.css">
+</head>
+<body>
+<main>
+  <div id="marquee" aria-hidden="true"><canvas id="smallLogo" width="218" height="98"></canvas></div>
+  <section id="arena" hidden>
+    <canvas id="screen" width="640" height="360" aria-label="ルナバーストの戦闘画面"></canvas>
+    <div id="notice" hidden></div>
+    <div id="pad">
+      <button id="left" aria-label="左へ移動"><svg viewBox="0 0 16 16"><path d="M9 2H7v2H5v2H3v4h2v2h2v2h2v-4h5V6H9Z"/></svg></button>
+      <button id="right" aria-label="右へ移動"><svg viewBox="0 0 16 16"><path d="M7 2h2v2h2v2h2v4h-2v2H9v2H7v-4H2V6h5Z"/></svg></button>
+      <button id="jump" aria-label="ジャンプ"><svg viewBox="0 0 16 16"><path d="M6 2h4v2h2v2h2v2h-4v4H6V8H2V6h2V4h2Zm0 11h4v2H6Z"/></svg></button>
+    </div>
+    <div id="portraitGuide">狙う場所を長押しして連射！<span>移動ボタンを上に滑らせるとジャンプ</span></div>
+  </section>
+  <section id="title">
+    <div id="keyart"></div><div id="sparkles"></div>
+    <div class="record"><svg viewBox="0 0 17 15"><path d="M3 1h11v1h3v4h-1v2h-3v1h-2v1H10v2h3v2H4v-2h3v-2H6V9H4V8H1V6H0V2h3zm0 3H2v2h2V5H3zm11 0v1h-1v1h2V4z"/></svg> HI-SCORE <b id="best">000000</b></div>
+    <div id="menu">
+      <h1><canvas id="logo" width="218" height="98" aria-label="LUNA BURST"></canvas><span>ルナバースト</span></h1>
+      <button class="primary" id="start"><i></i>GAME START</button>
+      <button class="second" id="how"><svg viewBox="0 0 19 14"><path fill-rule="evenodd" d="M3 1H1v12h6v1h5v-1h6V1h-2V0h-5v1H8V0H3zm0 1h4v1h1v8H7v-1H3zm13 0h-4v1h-1v8h1v-1h4z"/></svg>あそびかた</button>
+    </div>
+  </section>
+  <div id="tools">
+    <button id="sound" aria-label="サウンド切替" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M2 9h4V7h2V5h2V3h2v18h-2v-2H8v-2H6v-2H2z"/>
+      <path id="on" d="M14 7h2v2h2v6h-2v2h-2v-3h2v-4h-2zm3-4h2v2h2v3h2v8h-2v3h-2v2h-2v-3h2v-3h2V9h-2V6h-2z"/>
+      <path id="off" d="M14 8h2v2h2v2h-2v-2h-2zm6 0h2v2h-2v2h-2v-2h2zm-4 4h4v2h2v2h-2v-2h-4v2h-2v-2h2z"/></svg>
+    </button>
+    <button id="expand" aria-label="全画面切替"><svg viewBox="0 0 24 24"><path d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5z"/></svg></button>
+    <button id="pause" aria-label="一時停止" hidden><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg></button>
+  </div>
+  <div class="overlay" hidden id="dialog">
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="caption">
+      <h2 id="caption">PAUSE</h2>
+      <div id="result" hidden></div>
+      <button class="primary" id="resume"><i></i>つづける</button>
+      <button class="primary" id="retry" hidden><i></i>もう一度</button>
+      <button class="second" id="info">あそびかた</button>
+      <button class="second" id="home">タイトルへ</button>
+    </section>
+  </div>
+  <div class="overlay" hidden id="help">
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <h2 id="helpTitle">あそびかた</h2>
+      <p>全5ウェーブ。最後の黒猫王を倒そう！</p>
+      <div class="guide"><strong>移動</strong><span><span class="touch">左下の ◀ ▶</span><span class="desktop">← → キー / A・D</span></span>
+      <strong>ジャンプ</strong><span><span class="touch">↑ ボタン</span><span class="desktop">スペース / W / ↑</span>　空中でもう一度</span>
+      <strong>連射</strong><span class="touch">狙う場所を長押ししてドラッグ</span><span class="desktop">マウスで狙って左ボタン長押し</span></div>
+      <p class="touch">移動ボタンを上にスライドしても跳べるよ。</p>
+      <p><em>★ 5個</em>で3方向に連射！　<em>♥</em>で体力回復。</p>
+      <button id="back" class="primary">とじる</button>
+    </section>
+  </div>
+</main>
+<script type="module" src="./main.js"></script>
+</body></html>
