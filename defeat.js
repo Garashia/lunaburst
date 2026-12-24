@@ -1,6 +1,6 @@
 // One held impact frame, a recoil and tuck, then a broken moon and its star trails.
 import {drawWitch} from './witch.js?v=3'
-import {W,H,clamp,LOSS_TIME} from './battle.js?v=3'
+import {W,H,clamp,LOSS_TIME} from './battle.js?v=4'
 const {sin,cos,round,PI,min,max,hypot}=Math
 const ease=(a,b,t)=>{
   const x=clamp((t-a)/(b-a),0,1)

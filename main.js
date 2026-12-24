@@ -1,8 +1,8 @@
-import {Battle,W,H,clamp,BEAM_TIME,LOSS_TIME} from './battle.js?v=3'
+import {Battle,W,H,clamp,BEAM_TIME,LOSS_TIME} from './battle.js?v=4'
 import {Music} from './music.js?v=3'
-import {render,preview} from './scene.js?v=3'
+import {render,preview} from './scene.js?v=4'
 import {drawLogo} from './logo.js?v=3'
-import {TouchAssist,slide} from './touch.js?v=3'
+import {TouchAssist,slide} from './touch.js?v=4'
 
 const $=id=>document.getElementById(id)
 const screen=$('screen'), ctx=screen.getContext('2d',{alpha:false})
@@ -12,12 +12,14 @@ const demo=$('demo').getContext('2d')
 const music=new Music()
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let mode='title',game,input,lastTime,accum=0,winTime=0
-const fixed=1/120
+// Allow one nanosecond of rounding error at tick and pointer boundaries.
+const fixed=1/120, epsilon=1e-9
 const keys=new Set(), contacts=new Map()
+const firePresses=new Set(), jumps=new Set(), beams=new Set()
 const controls=['left','right','jump','beam'].map($)
 const assist=new TouchAssist()
 let assisted=read('assist')!=='0'
-let hover=null,tap=null,jump=false,beamRequest=false,helpStart=0,prevDemo=0
+let hover=null,helpStart=0,prevDemo=0
 const jumpKeys=['Space','ArrowUp','KeyW']
 const gameKeys=[...jumpKeys,'ArrowLeft','ArrowRight','KeyA','KeyD']
 function read(key){try{return localStorage.getItem('lunaburst.'+key)}catch{return null}}
@@ -74,10 +76,13 @@ full.onclick=async()=>{
 }
 function resetControls(){
   contacts.clear()
+  firePresses.clear()
+  jumps.clear()
+  beams.clear()
+  game?.cancelFire()
   assist.reset()
   keys.clear()
-  hover=tap=null
-  jump=beamRequest=false
+  hover=null
   input={}
   for(const button of controls)button.classList.remove('down')
 }
@@ -186,14 +191,14 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(['KeyE','ShiftLeft','ShiftRight'].includes(key)){
-    if(!e.repeat)beamRequest=true
+    if(!e.repeat)beams.add(key)
     e.preventDefault()
     return
   }
   if(!gameKeys.includes(key))return
   e.preventDefault()
   keys.add(key)
-  if(jumpKeys.includes(key)&&!e.repeat)jump=true
+  if(jumpKeys.includes(key)&&!e.repeat)jumps.add(key)
 })
 window.addEventListener('keyup',e=>keys.delete(e.code))
 
@@ -205,7 +210,7 @@ function point(e){
 function beginContact(e){
   if(mode!=='play')return
   if(e.button===2&&e.currentTarget===screen){
-    beamRequest=true
+    beams.add(e.pointerId)
     hover=point(e)
     e.preventDefault()
     return
@@ -218,32 +223,42 @@ function beginContact(e){
   const p={role,y0:e.clientY,x0:e.clientX,touch:e.pointerType==='touch'}
   if(p.touch)hover=null
   if(role==='beam'){
-    beamRequest=true
+    beams.add(p)
     hover=null
   }
   if(role==='aim'){
-    p.target=tap=point(e)
+    p.target=point(e)
+    p.since=e.timeStamp??lastTime
+    firePresses.add(p)
     hover=null
-  }else if(role==='jump')jump=true
+  }else if(role==='jump')jumps.add(p)
   contacts.set(e.pointerId,p)
 }
 function moveContact(e){
   if(mode!=='play')return
   const p=contacts.get(e.pointerId)
   // A second mouse button changes pointer state without a new pointerdown.
-  if(e.button===2&&(e.buttons&2)&&e.currentTarget===screen)beamRequest=true
-  if(p?.role==='beam'&&Math.hypot(e.clientY-p.y0,e.clientX-p.x0)>16)p.role='aim'
+  if(e.button===2&&(e.buttons&2)&&e.currentTarget===screen)beams.add(e.pointerId)
+  if(p?.role==='beam'&&Math.hypot(e.clientY-p.y0,e.clientX-p.x0)>16){
+    p.role='aim'
+    p.since=e.timeStamp??lastTime
+  }
   if(p?.role==='aim')p.target=point(e)
   else if(p&&(p.role==='left'||p.role==='right')){
     const bounds=$('move').getBoundingClientRect()
-    if(slide(p,e.clientX,e.clientY,bounds.left+bounds.width*.5))jump=true
+    if(slide(p,e.clientX,e.clientY,bounds.left+bounds.width*.5))jumps.add(p)
   }else if(!p&&e.pointerType==='mouse'&&e.target===screen)hover=point(e)
 }
 function endContact(e){
   if(!contacts.has(e.pointerId))return
   const p=contacts.get(e.pointerId)
   if(e.type==='pointerup'&&e.pointerType==='mouse'&&p.role==='aim')hover=point(e)
-  if(e.type!=='pointerup'&&p.role==='aim')tap=null
+  if(e.type!=='pointerup'){
+    firePresses.delete(p)
+    jumps.delete(p)
+    beams.delete(p)
+    if(input.fireSource===p)game.cancelFire()
+  }
   contacts.delete(e.pointerId)
 }
 for(const el of [screen,...controls]){
@@ -252,7 +267,7 @@ for(const el of [screen,...controls]){
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=endContact
   el.oncontextmenu=e=>e.preventDefault()
 }
-$('beam').onclick=e=>{if(e.detail===0&&mode==='play')beamRequest=true}
+$('beam').onclick=e=>{if(e.detail===0&&mode==='play')beams.add('click')}
 screen.onpointerleave=()=>{hover=null}
 let display=''
 function updateBeam(){
@@ -273,13 +288,26 @@ function updateBeam(){
 function poll(){
   const touches=[...contacts.values()]
   const held=k=>touches.some(p=>p.role===k)
-  const aim=touches.filter(p=>p.role==='aim').at(-1)?.target||tap
+  const aim=touches.findLast(p=>p.role==='aim')
   const moving=touches.some(p=>p.touch&&(p.role==='left'||p.role==='right'||p.role==='jump'))
-  const auto=assisted&&isMobile()?assist.point(game,moving,jump&&!jumpKeys.some(k=>keys.has(k)),aim||hover):null
   for(const el of controls)el.classList.toggle('down',held(el.id))
-  input={left:held('left')||keys.has('ArrowLeft')||keys.has('KeyA'),
-    right:held('right')||keys.has('ArrowRight')||keys.has('KeyD'),
-    jump,beam:beamRequest,aim:aim||hover||auto,fire:!!(aim||auto),auto:!!auto}
+  return {aim,moving,canAssist:assisted&&isMobile(),
+    left:held('left')||keys.has('ArrowLeft')||keys.has('KeyA'),
+    right:held('right')||keys.has('ArrowRight')||keys.has('KeyD')}
+}
+function stepInput(pad,time){
+  // A press survives pointerup until one physics tick consumes it. Only a
+  // captured pointer can repeat, and never in ticks before its pointerdown.
+  const p=firePresses.size?firePresses.values().next().value:pad.aim
+  const fireSource=p&&p.since<=time+epsilon*1000?p:null
+  const aim=fireSource?.target
+  const firePressed=firePresses.delete(fireSource)
+  const jump=jumps.size>0,beam=beams.size>0
+  jumps.clear()
+  beams.clear()
+  const auto=pad.canAssist?assist.point(game,pad.moving,jump&&!jumpKeys.some(k=>keys.has(k)),aim||hover):null
+  return {left:pad.left,right:pad.right,jump,beam,fireSource,firePressed,
+    aim:aim||hover||auto,fire:!!(aim||auto),auto:!!auto}
 }
 function frame(time){
   requestAnimationFrame(frame)
@@ -291,13 +319,12 @@ function frame(time){
   if(mode!=='play'&&mode!=='ending')return
   const dt=clamp((time-lastTime)/1000,0,.1)
   lastTime=time
-  if(mode==='play')poll()
+  const pad=mode==='play'&&poll()
   accum+=dt
-  while(accum>=fixed){
+  while(accum+epsilon>=fixed){
+    accum=Math.max(0,accum-fixed)
+    if(mode==='play')input=stepInput(pad,time-accum*1000)
     game.tick(fixed,input)
-    beamRequest=input.beam=jump=input.jump=false
-    tap=null
-    accum-=fixed
     if(mode==='play'&&game.outcome)finish()
   }
   updateBeam()

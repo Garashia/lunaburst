@@ -1,5 +1,5 @@
 // Only thumb controls start assisted fire. An explicit point always takes precedence.
-import { W, H, grip } from './battle.js?v=3'
+import { W, H, grip } from './battle.js?v=4'
 
 export class TouchAssist {
   constructor(){ this.reset() }

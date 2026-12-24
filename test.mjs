@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Battle, W, H, floor, ledges, grip, MAG_TIME, BEAM_TIME, LOSS_TIME } from './battle.js?v=3'
-import { TouchAssist, slide } from './touch.js?v=3'
+import { Battle, W, H, floor, ledges, grip, MAG_TIME, BEAM_TIME, LOSS_TIME } from './battle.js?v=4'
+import { TouchAssist, slide } from './touch.js?v=4'
 
 const hz = 120
 const dt = 1 / hz

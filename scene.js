@@ -1,8 +1,8 @@
-import {ledges,W,H,floor,MAG_TIME} from './battle.js?v=3'
+import {ledges,W,H,floor,MAG_TIME} from './battle.js?v=4'
 import {drawMonster} from './monsters.js?v=3'
-import {muzzleFx,projectile,impact,beam,warning} from './effects.js?v=3'
+import {muzzleFx,projectile,impact,beam,warning} from './effects.js?v=4'
 import {drawWitch,stampWitch} from './witch.js?v=3'
-import {drawDefeat} from './defeat.js?v=3'
+import {drawDefeat} from './defeat.js?v=4'
 const {PI,abs,round,sin,cos}=Math
 const ink='#150d37', sun='#fff08a', ice='#68ffff'
 const sky=new Image()

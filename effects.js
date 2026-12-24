@@ -1,6 +1,6 @@
 // All effects are drawn from the simulation clock. Positive X is the firing axis.
 import {muzzle} from './witch.js?v=3'
-import {BEAM_TIME} from './battle.js?v=3'
+import {BEAM_TIME} from './battle.js?v=4'
 const {sin,cos,PI,abs,round,min,max}=Math
 const turn=2*PI
 const halos=new Map()

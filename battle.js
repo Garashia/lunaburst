@@ -160,10 +160,16 @@ export class Battle{
       this.label(h.x,h.y-92,'BEAM READY','#7afffa')
     }
   }
+  cancelFire(){
+    this.hero.fireBuffer=0
+    this.hero.wasHeld=false
+  }
   trigger(input){
     const h=this.hero
     const firing=!!(input.fire&&input.aim)
-    if(firing&&!h.wasHeld&&!h.beam){
+    // A new press can follow a release without an idle tick between them.
+    // Only manual fire needs buffering. Assist rechecks its target every tick.
+    if(firing&&!input.auto&&(input.firePressed||!h.wasHeld)&&!h.beam){
       h.fireBuffer=.12
       h.lastAim={...input.aim}
     }
@@ -180,7 +186,7 @@ export class Battle{
       h.beamTick=0
     }
     const firing=this.trigger(input)
-    let target=!firing&&h.fireBuffer&&!h.beam?h.lastAim:input.aim
+    let target=h.fireBuffer&&!h.beam&&(!firing||input.auto)?h.lastAim:input.aim
     // A button-only beam can acquire a target. A held touch always takes priority.
     if(h.beam&&!target){
       let nearest=Infinity
