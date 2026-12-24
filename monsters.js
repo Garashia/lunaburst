@@ -5,7 +5,7 @@ const palette = {
   a:'5a164f', b:'912064', c:'cf2e70', p:'fa4583', r:'ff86a4', s:'ffd6bd',
   X:'650f3a', R:'a21545', S:'e62647', T:'ff5345', U:'ff946b',
   h:'8c3b30', o:'d4732c', g:'ffb722', y:'fff072', i:'fffbd3', f:'ffffff',
-  C:'fa1ea2', H:'ffdafe'
+  C:'fa1ea2', H:'ffdafe', F:'ff7519', B:'293775', J:'4768ac', L:'84a8e4', W:'c6e2ff'
 };
 const inks = Object.fromEntries(Object.entries(palette).map(([key,hex])=>
   [key, [0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))]));
@@ -184,6 +184,162 @@ function orb(p,phase,charge) {
   gem(0,13+bob,4,charge?'i':'C');
 }
 
+// A blade-beaked phoenix. As it launches it folds its feet, sweeps both
+// wings back and angles the flame crest flat against its helmet.
+function lancer(p,phase,charge,dash) {
+  const {box,oval,line,poly,sparkle}=p;
+  const wave=Math.sin(phase), flick=round(Math.cos(phase)*2);
+  const wing=dash?-9+round(wave*2):round(-5-wave*12);
+  const crest=dash?-8:-13+flick;
+  const flame=charge||dash?'g':'F';
+
+  // Three tongues of fire make the tail.
+  for(const j of [-1,1,0]) {
+    const y=j*7+round(Math.sin(phase+j)*2);
+    const x=(dash?-27:-25)+Math.abs(j)*4+flick;
+    poly('X',[-7,-4,x+9,y-3,x,y,x+10,y+3,-9,6]);
+    poly('T',[-8,-2,x+8,y-2,x+2,y,x+10,y+2,-9,4]);
+    line(flame,[-9,0,x+6,y],1); line('y',[-9,0,x+9,y]);
+  }
+  // Far wing and curled talons.
+  const back=round(wing*.85)-2;
+  poly('k',[0,3,-13,back,-10,back-3,0,back+2,5,-3]);
+  poly('R',[0,0,-10,back,-9,back-2,0,back+4,3,-3]);
+  if(!dash) {
+    for(const toe of [-5,2]) {
+      const y=10+round(wave);
+      line('k',[toe-2,5,toe,y,toe+4,y,toe+5,y+2],1);
+      line('g',[toe-2,5,toe,y,toe+4,y,toe+5,y+2]);
+      box('y',toe,y,3);
+    }
+  }
+  // Breastplate and collar.
+  oval('k',-1,1,14,dash?7:9);
+  oval('X',-1,1,12,dash?6:8);
+  oval('S',0,0,12,dash?5:7);
+  poly('T',[-5,1,10,-2,10,3,5,6,0,6]);
+  line('g',[-4,1,2,5,8,5,12,2],1);
+  line('i',[1,5,6,5,9,4]);
+  poly('B',[-2,0,12,-1,8,3,2,3]);
+  // Face and the long, faceted lance.
+  oval('k',6,-2,9,7);
+  poly('k',[9,-4,17,-3,27,0,12,4,9,3]);
+  poly('o',[11,-3,17,-2,24,0,12,2,10,2]);
+  poly('g',[12,-3,18,-1,24,0,12,0]);
+  line('i',[12,-2,18,-1,24,0]);
+  line('h',[13,1,19,1]);
+  // Swept crest and visor.
+  poly('k',[-1,2,-5,-5,-12,crest,-3,crest+3,-6,crest-2,6,-10,13,-7,15,-4,8,-3,5,1]);
+  poly('S',[0,0,-2,-5,-9,crest+2,1,crest+5,-3,crest,6,-9,12,-6,13,-5,8,-4,4,-1]);
+  poly(flame,[-1,-6,-2,crest+2,6,-8,11,-6,8,-6,4,-5]);
+  line('y',[3,-7,7,-7,11,-6]);box('i',6,-7,2);
+  poly('k',[2,-5,7,-3,13,-3,10,3,5,2]);
+  poly(charge?'i':'g',[4,-3,8,-2,12,-2,10,1,7,1]);
+  box('i',7,-1,4,2);box('k',10,-2,1,3);box('f',11,-2);
+  if(charge) sparkle(9,-2,3);
+
+  // Fan out the primaries on the downbeat. In flight they become three
+  // closely stacked blades, exposing the orange tips of the tail.
+  for(let j=2;j>=0;--j) {
+    const x=(dash?-24:-18)+j*2, y=wing+j*(dash?5:4);
+    const base=-3+j*3;
+    poly('k',[0,base-2,-5,base-4,x+7,y+1,x,y,x+4,y+5,-7,base+3,-2,base+3]);
+    poly(j===2?'R':'S',[-1,base-1,-5,base-3,x+7,y+2,x+2,y+1,x+5,y+4,-6,base+2]);
+    line(j===0?'g':'T',[-3,base-2,-6,base-2,x+4,y+2]);
+    line('T',[-3,base,-7,base,x+6,y+3]);
+    if(!j) line('i',[-4,base-3,-6,base-3,x+6,y+2]);
+  }
+  oval('k',-3,0,5);oval('o',-3,0,4);oval('y',-3,-1,3);
+  oval('R',-3,0,2);box(flame,-4,-1,2,2);box('i',-4,-1);
+  if(dash||charge) sparkle(18+flick,-1,2);
+}
+
+function golem(p,phase,charge,walking) {
+  const {box,line,poly,oval,sparkle}=p;
+  const step=walking?round(3*Math.cos(phase)):0;
+  const lift=walking?round(4*Math.sin(phase)):0;
+  const bob=walking?-round(Math.abs(lift)*.5):round(Math.sin(phase)*.6);
+  const heat=charge?'y':'F';
+
+  // Lift one plate boot at a time and always keep the other sole at +27.
+  for(const side of [1,-1]) {
+    const x=side*(10+step), y=27-Math.max(0,side*lift);
+    line('k',[side*8,9,x,y-5],5);line('B',[side*8,9,x,y-5],3);
+    poly('k',[x-7,y-10,x+4,y-12,x+6,y-7,x+9,y-4,x+9,y,x-7,y]);
+    poly('B',[x-6,y-9,x+4,y-10,x+5,y-6,x+8,y-4,x+8,y-2,x-6,y-2]);
+    line('J',[x-4,y-8,x+4,y-9,x+4,y-6,x+7,y-4],1);
+    line('L',[x,y-8,x+4,y-9,x+4,y-6,x+7,y-4]);
+    box('k',x-6,y-5,9);box('g',x-5,y-7,7);box('i',x-1,y-7,3);
+    for(const offset of [-2,3]) {
+      poly('k',[x+offset,y-4,x+offset+3,y-4,x+offset+5,y-7,x+offset+4,y-2]);
+      line('W',[x+offset+1,y-3,x+offset+4,y-5]);
+    }
+    box('n',x-6,y-1,14);box('J',x-5,y-1,4);
+  }
+  // The gauntlets swing opposite the planted foot.
+  for(const side of [-1,1]) {
+    const x=side*(18-round(step*.55)), y=bob+8+round(lift*side*.45);
+    line('k',[side*16,bob-6,x,y],6); line('B',[side*16,bob-6,x,y],4);
+    oval('k',x,y,7,8);oval('B',x,y,6,7);
+    box('J',x-5,y-3,10,5);box('L',x-5,y-1,2,3);
+    box('k',x-6,y-5,13,3);box('g',x-5,y-4,11);box('i',x-4,y-4,3);
+    for(const k of [-4,0,4]) {
+      box('k',x+k-2,y+1,5,6);
+      box('J',x+k-1,y+2,3,3);box('L',x+k-1,y+2,2);box('B',x+k-1,y+5,3);
+    }
+  }
+  const y=bob;
+  // Flared shoulders with gilded raised edges and steel spikes.
+  p.both(()=>{
+    poly('k',[8,y-13,15,y-20,22,y-16,26,y-7,25,y-2,13,y,7,y-4]);
+    poly('B',[9,y-12,15,y-19,21,y-15,25,y-7,24,y-3,14,y-1,9,y-5]);
+    poly('J',[10,y-12,15,y-18,20,y-15,23,y-9,16,y-10]);
+    line('L',[11,y-13,15,y-18,20,y-15]);
+    line('g',[13,y-4,17,y-6,24,y-5],1);line('y',[17,y-7,24,y-6]);
+    box('i',20,y-7,2);
+    poly('k',[15,y-12,23,y-22,22,y-12,19,y-9]);
+    poly('J',[16,y-12,22,y-20,21,y-12,19,y-10]);
+    line('W',[16,y-12,22,y-20]);box('L',18,y-12,2,2);
+  });
+  // Helm, narrow glowing visor and gold face guard.
+  oval('k',1,y-15,12,11);oval('B',1,y-15,11,10);
+  oval('J',1,y-19,9,6);
+  line('L',[-7,y-20,-4,y-23,3,y-24,7,y-22],1);
+  poly('k',[-7,y-17,5,y-19,12,y-18,11,y-12,5,y-10,-6,y-12]);
+  line(heat,[-3,y-15,6,y-16,10,y-16],1);
+  const eye=6+round(2*Math.sin(phase));
+  box('y',eye-2,y-17,4,3);box('f',eye-1,y-17,2,3);
+  poly('k',[1,y-25,4,y-28,6,y-26,6,y-19,4,y-17,1,y-19]);
+  poly('g',[2,y-25,4,y-27,5,y-26,5,y-20,4,y-19,2,y-20]);
+  box('i',2,y-24,1,5);
+  line('o',[-7,y-17,4,y-19,11,y-18]);box('y',-4,y-18,5);
+  // Breastplate wraps the exposed crystal at the firing point.
+  poly('k',[-16,y-9,-11,y-14,-2,y-10,10,y-13,15,y-10,14,y+10,9,y+16,-9,y+16,-15,y+10]);
+  poly('B',[-15,y-8,-10,y-12,-2,y-8,10,y-11,14,y-9,13,y+9,8,y+14,-8,y+14,-14,y+9]);
+  p.both(()=>{
+    poly('J',[6,y-7,10,y-11,14,y-8,11,y+3,12,y+9,7,y+12,9,y+4]);
+    line('L',[8,y-9,11,y-11,14,y-8]);
+    line('g',[3,y-7,11,y-10,14,y-7],1);line('i',[6,y-9,11,y-11]);
+    line('o',[13,y+7,8,y+13,0,y+13],1);line('y',[12,y+7,8,y+12,0,y+12]);
+    line('k',[12,y-3,11,y+2],1);box(heat,12,y-3,1,4);
+  });
+  const cy=y+2;
+  oval('k',0,cy,11,10);oval('o',0,cy,10,9);oval('g',0,cy-1,10,8);
+  oval('k',0,cy,9,8);oval('R',0,cy,8,7);
+  p.both(()=>{
+    poly('S',[0,cy-8,7,cy,0,cy+8]);
+    poly(heat,[0,cy-7,6,cy,0,cy+6]);
+    line('y',[0,cy-7,6,cy]);
+    box('i',9,cy-2,2,3);
+  });
+  poly(charge?'f':'y',[0,cy-5,3,cy,0,cy+5,-3,cy]);
+  box('f',-2,cy-2,2,3);
+  if(charge) {
+    sparkle(0,cy,7+round(Math.cos(phase)*2));
+    p.both(()=>sparkle(10,cy-1,2));
+  }
+}
+
 function wings(p,phase,enraged) {
   const {box,poly,line,oval,both,gem}=p;
   const apex=-20-round(Math.sin(phase)*14), tip=-18-round(Math.sin(phase-.48)*24);
@@ -354,6 +510,8 @@ const species = {
   bat:   {paint:bat,   w:50, h:40, frames:12, rate:3.6, radius:16},
   slime: {paint:slime, w:40, h:42, frames:10, rate:2.1, radius:17},
   orb:   {paint:orb,   w:48, h:48, frames:14, rate:2.4, radius:20},
+  lancer:{paint:lancer,w:68, h:50, frames:12, rate:3.9, radius:19},
+  golem: {paint:golem, w:64, h:70, frames:16, rate:1.5, radius:28},
   boss:  {paint:boss,  w:156,h:116,frames:24, rate:1.35,radius:42}
 };
 const sheets = new Map();
@@ -408,9 +566,11 @@ function gather(ctx,t,charge,radius) {
   }
 }
 
-export function drawMonster(ctx,{type,x,y,t=0,facing=1,flash=0,charge=0,vy=0,hp=1,maxHp=1}) {
+export function drawMonster(ctx,{type,x,y,t=0,facing=1,flash=0,charge=0,vx=0,vy=0,hp=1,maxHp=1}) {
   const {frames,rate,radius}=species[type];
   const pose=type==='boss'?+(hp*2<=maxHp)
+    :type==='lancer'?+(Math.abs(vx)>180)
+    :type==='golem'?+(Math.abs(vx)>1)
     :type==='slime'?(vy<-45?1:vy>80?2:0):0;
   const frame=Math.floor(((t*rate)%1+1)%1*frames);
   ctx.save();

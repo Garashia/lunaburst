@@ -88,8 +88,8 @@ const score = {
 }
 const arrangements = {
   menu: [97, ['prologue']],
-  game: [150, ['star','answer','sky','coda']],
-  boss: [172, ['crown','eclipse']]
+  game: [160, ['star','answer','sky','coda']],
+  boss: [176, ['crown','eclipse']]
 }
 const hz = midi => 440 * 2 ** ((midi - 69) / 12)
 const songs = {}
@@ -108,18 +108,19 @@ for (const [name,[bpm, sections]] of Object.entries(arrangements)) {
   songs[name] = { bars, tick:15/bpm }
 }
 
-// The noise instruments are short, reusable samples synthesized on first play.
+// Percussion and weapon samples. Each round of rapid fire only needs one source.
 function percussion(c) {
   let seed = 9317
   const noise = () => ((seed = seed*16807 % 2147483647) / 1073741824) - 1
-  const sample = (len,fn) => {
+  const sample = (len,fn,loop=false) => {
     const b = c.createBuffer(1, Math.ceil(len*c.sampleRate), c.sampleRate)
     const a = b.getChannelData(0)
     let last = 0, low = 0
     for (let i=0;i<a.length;i++) {
       const n = noise(), t = i/c.sampleRate
       low += .3 * (n - low)
-      a[i] = fn(t, (n-last)*.5, low) * Math.min(1,t*1000,(len-t)*150)
+      const edge = Math.min(1,t*1000,(len-t)*150)
+      a[i] = loop ? fn(t,(n-last)*.5*edge,low*edge) : fn(t,(n-last)*.5,low)*edge
       last = n
     }
     return b
@@ -130,7 +131,32 @@ function percussion(c) {
     snare: sample(.2, (t,h,l) => .48*sine(163*t + .9*(1-Math.exp(-99*t)))*Math.exp(-38*t) + (l*1.22 + h*.55)*Math.exp(-21*t)),
     hat: sample(.14, (t,h) => h*Math.exp(-39*t)),
     air: sample(.33, (t,h,l) => (l+ .19*h)*Math.exp(-13*t)),
-    tick: sample(.055, (t,h,l) => (l*1.5 + h*.45)*Math.exp(-79*t))
+    tick: sample(.055, (t,h,l) => (l*1.5 + h*.45)*Math.exp(-79*t)),
+    shot: sample(.064, (t,h,l) => {
+      const spark = sine(165*t + 17*(1-Math.exp(-43*t)))
+      const snap = sine(91*t + 1.2*(1-Math.exp(-90*t)))
+      return (h*.33+l)*Math.exp(-105*t) + (spark*.62+snap*.55)*Math.exp(-56*t)
+    }),
+    // A brief metallic swell, then a diving pitch as the blade flies past.
+    blade: sample(.185, (t,h,l) => {
+      const p = 260*t+65*(1-Math.exp(-16*t))
+      const tone = .61*sine(p) + .18*sine(p*2.01)
+      return (tone + .85*l + .23*h) * Math.min(1,t*68) * Math.exp(-18*t)
+    }),
+    cannon: sample(.46, (t,h,l) => {
+      const p = 46*t+2.9*(1-Math.exp(-54*t))
+      const crack = (.4*h + 1.3*l)*Math.exp(-40*t)
+      const thud = (.69*sine(p)+.35*sine(2*p))*Math.exp(-10*t)
+      return crack + thud + .41*l*Math.exp(-9*t)
+    }),
+    // A one-second loop of integer-frequency partials with a pulsing fifth,
+    // a vibrating octave, and air. Only the noise tapers at loop boundaries.
+    ray: sample(1, (t,h,l) => {
+      const vibrato = .09*sine(7*t) + .023*sine(31*t)
+      const core = .42*sine(110*t) + .29*sine(220*t+vibrato)
+      const halo = .26*sine(330*t+vibrato) + .16*sine(661*t+vibrato) + .1*sine(882*t)
+      return core + (.73+.27*sine(16*t)) * (halo + .58*l + .08*h)
+    },true)
   }
 }
 
@@ -142,6 +168,7 @@ export class Music {
     this.step = 0
     this.last = Object.create(null)
     this.shots = 0
+    this.beaming = false
   }
 
   // Called directly from a pointer or key gesture, including after interruptions.
@@ -170,6 +197,7 @@ export class Music {
 
   track(name) {
     if (name === this.name) return
+    if (name === 'menu' || name === 'silent') this.beam(false)
     this.name = name
     this.step = 0
     this.sync()
@@ -188,6 +216,35 @@ export class Music {
     this.sync()
   }
 
+  // Separate the requested beam from the audible one: mute, pause and unlock
+  // can change while the same trigger is held, without replaying its attack.
+  beam(on) {
+    if (this.beaming === !!on) return
+    this.beaming = !!on
+    this.syncBeam()
+  }
+
+  syncBeam() {
+    const c = this.ctx
+    const wanted = this.beaming && this.enabled && !this.paused
+    if (!c || wanted === !!this.ray) return
+    const t = c.currentTime
+    if (!wanted) {
+      this.ray.amp.gain.setTargetAtTime(0,t,.015)
+      this.ray.src.stop(t+.11)
+      this.ray = null
+      return
+    }
+    const src = c.createBufferSource(), amp = c.createGain()
+    src.buffer = this.kit.ray
+    src.loop = true
+    amp.gain.value = 0
+    amp.gain.setTargetAtTime(.12,t,.024)
+    src.connect(amp).connect(this.master)
+    src.start(t)
+    this.ray = {src,amp}
+  }
+
   // Each theme gets a fresh bus. Any already-scheduled notes of the previous
   // theme fade out together. The effects bus stays independent for fanfares.
   sync() {
@@ -195,6 +252,7 @@ export class Music {
     if (!c) return
     const t = c.currentTime, active = this.enabled && !this.paused
     this.master.gain.setTargetAtTime(active ? .82 : 0,t,.009)
+    this.syncBeam()
     if (this.bus) this.bus.gain.setTargetAtTime(0,t,.013)
     clearInterval(this.timer)
     if (!active || !songs[this.name]) return
@@ -294,10 +352,12 @@ export class Music {
     }
     if (calm) return
     const end = bar%8 === 7
-    if (i===0 || i===8 || i===(battle? 6:10) || i===14 && bar%2)
+    if (i===0 || i===8 || i===(battle? 6:10) || i===14 && bar%2 || i===3 && refrain)
       this.sample(t,'kick',.245,1,this.bus)
     if (i%8===4 || end && i>=14)
       this.sample(t,'snare',i%8===4 ? .156 : .092,1,this.bus)
+    if (bar%4===3 && (i===7 || i===10 || i===13))
+      this.sample(t,'snare',.082,i===7 ? .92 : i===10 ? .73 : .61,this.left)
     if (i%2===0 || battle && i===15)
       this.sample(t,'hat',i%4 ? .053 : .031,i===14 ? .65 : 1.1,this.right)
     if (bar%8===0 && i===0) this.sample(t,'air',.085,.54,this.left)
@@ -306,7 +366,8 @@ export class Music {
   fx(name) {
     if (!this.ctx || !this.enabled || this.paused) return
     const t = this.ctx.currentTime+.002
-    const gap = {shot:.045,hit:.109,kill:.036,enemy:.145,land:.095}[name] ?? .04
+    const gap = {shot:.042,hit:.1,kill:.068,enemy:.18,land:.095,
+      echo:.16,magnum:.4,ready:.45,beam:.35,rush:.26}[name] ?? .04
     if (t-this.last[name]<gap) return
     this.last[name] = t
     const sweep = (wave,f,to,d,v,after=0) => this.note(t+after,wave,f,d,v,this.master,to)
@@ -326,22 +387,46 @@ export class Music {
         sweep('sine',156,75,.085,.102)
         break
       case 'shot': {
-        const k = [1,.96,1.03,.98,1.06,.95][this.shots++%6]
-        this.sample(t,'tick',.057,k)
-        sweep('triangle',880*k,208*k,.072,.062)
-        sweep('sine',182*k,92*k,.058,.057)
+        const k = [1,.96,1.035,.98,1.06,.95][this.shots++%6]
+        this.sample(t,'shot',this.beaming ? .039 : .076,k)
         break
       }
+      case 'echo':
+        this.sample(t,'blade',.102)
+        this.sample(t+.081,'blade',.049,.92)
+        this.sample(t+.161,'blade',.024,.85)
+        break
+      case 'magnum':
+        this.sample(t,'cannon',.265)
+        sweep(this.pulse,627,96,.127,.09)
+        sweep(this.bell,1290,395,.18,.066,.022)
+        break
+      case 'ready':
+        bells([76,83,88],.042,.32,.1)
+        bells([81,88],.028,.44,.106,.205)
+        break
+      case 'beam':
+        this.sample(t,'air',.158,.6)
+        sweep(this.bass,69,220,.27,.159)
+        sweep(this.flute,330,1320,.19,.095)
+        bells([69,76,81,88],.048,.42,.086,.06)
+        break
+      case 'rush':
+        for (const i of [0,.097]) {
+          this.sample(t+i,'tick',.117)
+          sweep(this.pulse,261,554,.104,.087,i)
+        }
+        break
       case 'hit':
-        this.sample(t,'tick',.108,.61)
-        sweep(this.flute,336,146,.077,.056)
+        this.sample(t,'tick',.087,.61)
+        sweep(this.flute,336,146,.065,.045)
         break
       case 'kill':
-        this.sample(t,'air',.138,1.28)
-        sweep(this.pulse,218,57,.185,.127)
-        bells([81,88],.029,.133,.047,.023)
+        this.sample(t,'air',.112,1.28)
+        sweep(this.pulse,218,57,.154,.103)
+        bells([81,88],.029,.117,.037,.023)
         break
-      case 'enemy': sweep(this.pulse,390,158,.143,.062); break
+      case 'enemy': sweep(this.pulse,390,158,.143,.055); break
       case 'hurt':
         this.sample(t,'air',.154)
         sweep(this.pulse,351,78,.28,.149)

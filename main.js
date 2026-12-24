@@ -1,16 +1,19 @@
-import {Battle,W,H,clamp} from './battle.js'
-import {Music} from './music.js'
-import {render} from './scene.js'
-import {drawLogo} from './logo.js'
+import {Battle,W,H,clamp,BEAM_TIME} from './battle.js?v=2'
+import {Music} from './music.js?v=2'
+import {render,preview} from './scene.js?v=2'
+import {drawLogo} from './logo.js?v=2'
 
 const $=id=>document.getElementById(id)
 const screen=$('screen'), ctx=screen.getContext('2d',{alpha:false})
+ctx.scale(2,2)
+ctx.imageSmoothingEnabled=false
+const demo=$('demo').getContext('2d')
 const music=new Music()
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let mode='title',game,input,lastTime,accum=0,ending=0
 const fixed=1/120
 const keys=new Set(), contacts=new Map()
-let hover=null,tap=null,jump=false
+let hover=null,tap=null,jump=false,beamRequest=false,helpStart=0,prevDemo=0
 const jumpKeys=['Space','ArrowUp','KeyW']
 const gameKeys=[...jumpKeys,'ArrowLeft','ArrowRight','KeyA','KeyD']
 function read(key){try{return localStorage.getItem('lunaburst.'+key)}catch{return null}}
@@ -56,7 +59,7 @@ function resetControls(){
   contacts.clear()
   keys.clear()
   hover=tap=null
-  jump=false
+  jump=beamRequest=false
   input={}
   for(const button of $('pad').children)button.classList.remove('down')
 }
@@ -76,6 +79,7 @@ function setMode(name){
   $('help').hidden=true
   document.body.classList.toggle('playing',name!=='title')
   $('pad').hidden=name!=='play'
+  $('beam').hidden=name!=='play'
   $('tools').hidden=name==='ending'
   $('result').hidden=$('retry').hidden=name!=='result'
   $('resume').hidden=$('info').hidden=name!=='pause'
@@ -90,6 +94,7 @@ function start(){
   music.track('game');music.fx('start')
   $('notice').textContent='← → 移動　 SPACE ジャンプ　 長押しで連射'
   $('notice').hidden=false
+  updateBeam()
   render(ctx,game,input)
 }
 function pause(){
@@ -117,6 +122,7 @@ function finish(){
   }
 }
 function help(){
+  helpStart=performance.now()
   $('help').hidden=false
   $('back').focus({preventScroll:true})
   music.fx('select')
@@ -157,6 +163,11 @@ window.addEventListener('keydown',e=>{
     }
     return
   }
+  if(['KeyE','ShiftLeft','ShiftRight'].includes(key)){
+    if(!e.repeat)beamRequest=true
+    e.preventDefault()
+    return
+  }
   if(!gameKeys.includes(key))return
   e.preventDefault()
   keys.add(key)
@@ -170,12 +181,23 @@ function point(e){
   return {x:clamp((e.clientX-r.left)*W/r.width,0,W),y:clamp((e.clientY-r.top)*H/r.height,0,H)}
 }
 function beginContact(e){
-  if(mode!=='play'||e.button!==0)return
+  if(mode!=='play')return
+  if(e.button===2&&e.currentTarget===screen){
+    beamRequest=true
+    hover=point(e)
+    e.preventDefault()
+    return
+  }
+  if(e.button!==0)return
   e.preventDefault()
   const el=e.currentTarget
   el.setPointerCapture(e.pointerId)
   const role=el===screen?'aim':el.id
-  const p={role,y0:e.clientY}
+  const p={role,y0:e.clientY,x0:e.clientX}
+  if(role==='beam'){
+    beamRequest=true
+    hover=null
+  }
   if(role==='aim'){
     p.target=tap=point(e)
     hover=null
@@ -185,6 +207,9 @@ function beginContact(e){
 function moveContact(e){
   if(mode!=='play')return
   const p=contacts.get(e.pointerId)
+  // A second mouse button changes pointer state without a new pointerdown.
+  if(e.button===2&&(e.buttons&2)&&e.currentTarget===screen)beamRequest=true
+  if(p?.role==='beam'&&Math.hypot(e.clientY-p.y0,e.clientX-p.x0)>14)p.role='aim'
   if(p?.role==='aim')p.target=point(e)
   else if(p&&(p.role==='left'||p.role==='right')){
     const left=$('left').getBoundingClientRect(),right=$('right').getBoundingClientRect()
@@ -201,13 +226,30 @@ function endContact(e){
   if(e.type!=='pointerup'&&p.role==='aim')tap=null
   contacts.delete(e.pointerId)
 }
-for(const el of [screen,...$('pad').children]){
+for(const el of [screen,$('beam'),...$('pad').children]){
   el.onpointerdown=beginContact
   el.onpointermove=moveContact
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=endContact
   el.oncontextmenu=e=>e.preventDefault()
 }
+$('beam').onclick=e=>{if(e.detail===0&&mode==='play')beamRequest=true}
 screen.onpointerleave=()=>{hover=null}
+let display=''
+function updateBeam(){
+  const h=game.hero,active=h.beam>0,ready=h.meter>=100
+  music.beam(active&&mode==='play')
+  const pct=active?Math.ceil(100*h.beam/BEAM_TIME):Math.floor(h.meter)
+  const status=ready?'READY':active?'FIRE':pct+'%'
+  const id=status+pct
+  if(display===id)return
+  display=id
+  const bar=$('beam')
+  bar.classList.toggle('ready',ready)
+  bar.classList.toggle('active',active)
+  bar.setAttribute('aria-disabled',!ready)
+  bar.style.setProperty('--charge',pct+'%')
+  $('amount').textContent=status
+}
 function poll(){
   const touches=[...contacts.values()]
   const held=k=>touches.some(p=>p.role===k)
@@ -215,10 +257,15 @@ function poll(){
   for(const el of $('pad').children)el.classList.toggle('down',held(el.id))
   input={left:held('left')||keys.has('ArrowLeft')||keys.has('KeyA'),
     right:held('right')||keys.has('ArrowRight')||keys.has('KeyD'),
-    jump,aim:aim||hover,fire:!!aim}
+    jump,beam:beamRequest,aim:aim||hover,fire:!!aim}
 }
 function frame(time){
   requestAnimationFrame(frame)
+  if(!$('help').hidden&&time-prevDemo>1000/30){
+    prevDemo=time
+    const name=preview(demo,reduce.matches?.28:(time-helpStart)/1000,reduce.matches)
+    if($('demoName').textContent!==name)$('demoName').textContent=name
+  }
   if(mode!=='play'&&mode!=='ending')return
   const dt=clamp((time-lastTime)/1000,0,.1)
   lastTime=time
@@ -226,11 +273,12 @@ function frame(time){
   accum+=dt
   while(accum>=fixed){
     game.tick(fixed,input)
-    jump=input.jump=false
+    beamRequest=input.beam=jump=input.jump=false
     tap=null
     accum-=fixed
     if(mode==='play'&&game.outcome)finish()
   }
+  updateBeam()
   render(ctx,game,input,reduce.matches)
   if(!$('notice').hidden&&(game.t>8||game.score>0||isMobile()))$('notice').hidden=true
   if(mode==='ending'&&(ending-=dt)<=0)setMode('result')

@@ -1,6 +1,7 @@
-import {ledges,W,H,floor} from './battle.js'
-import {drawMonster} from './monsters.js'
-import {drawWitch} from './witch.js'
+import {ledges,W,H,floor,MAG_TIME} from './battle.js?v=2'
+import {drawMonster} from './monsters.js?v=2'
+import {muzzleFx,projectile,impact,beam,warning} from './effects.js?v=2'
+import {drawWitch,stampWitch} from './witch.js?v=2'
 const {PI,abs,round,sin,cos}=Math
 const ink='#150d37', sun='#fff08a', ice='#68ffff'
 const sky=new Image()
@@ -205,14 +206,20 @@ function hud(c,g){
     text(c,combo,440,18,9,'#aafcff')
     block(c,410,26,round(60*g.streak/2.75),1,ice)
   }
-  block(c,243,325,154,25,'#100c3eef')
-  block(c,244,325,152,1,'#9674b3');block(c,244,349,152,1,'#6e5397')
-  text(c,'BURST',278,338,9,h.power?ice:sun)
+  block(c,243,316,154,19,'#100c3eef')
+  block(c,244,316,152,1,'#9674b3')
+  text(c,'BURST',278,326,8,h.power?ice:sun)
   if(h.power){
-    block(c,313,334,73,7,'#563467')
-    block(c,313,334,round(73*h.power/6.5),7,'#1fc9ed')
-    block(c,313,334,round(73*h.power/6.5),3,ice)
-  }else for(let i=0;i<5;i++)icon(c,318+i*15,337,h.stars>i?'star':'empty',1.2)
+    block(c,313,322,73,6,'#563467')
+    block(c,313,322,round(73*h.power/6.5),6,'#1fc9ed')
+    block(c,313,322,round(73*h.power/6.5),2,ice)
+  }else for(let i=0;i<5;i++)icon(c,318+i*15,325,h.stars>i?'star':'empty',1.2)
+  block(c,243,335,154,18,'#100c3eef')
+  block(c,244,352,152,1,'#6e5397')
+  text(c,'MAGNUM',278,344,8,h.mag?'#d8b6e9':'#ffb54b')
+  block(c,313,340,73,6,'#513867')
+  block(c,313,340,round(73*(1-h.mag/MAG_TIME)),6,'#f8793c')
+  block(c,313,340,round(73*(1-h.mag/MAG_TIME)),2,'#ffe682')
   if(g.banner>0){
     c.globalAlpha=Math.min(1,g.banner*3)
     const label=g.breakTime?'WAVE CLEAR':g.wave===5?'BOSS  CAT KING':'WAVE 0'+g.wave
@@ -232,11 +239,50 @@ function reticle(c,target,fire){
   block(c,-1,-1,3,3,'#fff')
   c.restore()
 }
+const trail=Array.from({length:3},()=>{
+  const canvas=document.createElement('canvas')
+  canvas.width=320;canvas.height=300
+  const ctx=canvas.getContext('2d')
+  ctx.scale(2,2)
+  return {canvas,ctx,t:-1}
+})
+function drawPlayer(c,g,reduced){
+  const h=g.hero,t=g.t
+  if(h.grounded)block(c,h.x-16,h.y-1,32,3,'#301341aa')
+  if(!reduced)for(const past of trail){
+    if(t-past.t>=.13||t<=past.t||past.game!==g)continue
+    c.globalAlpha=(1-(t-past.t)/.13)*.29
+    c.drawImage(past.canvas,past.x-80,past.y-120,160,150)
+  }
+  c.globalAlpha=1
+  if(h.power||g.laser)glow(c,h.x,h.y-48,56,g.laser?'10,231,255':'255,221,78',.57)
+  if(h.inv)c.globalAlpha=reduced?.79:.68+.26*cos(t*21)
+  drawWitch(c,{...h,t})
+  c.globalAlpha=1
+  if(!reduced&&g.ghosts.length&&(!h.grounded||abs(h.vx)>185)&&(trail[0].game!==g||t-trail[0].t>=.036)){
+    const past=trail.pop()
+    past.game=g;past.t=t;past.x=round(h.x);past.y=round(h.y)
+    past.ctx.clearRect(0,0,160,150)
+    stampWitch(past.ctx,{x:80,y:120,facing:h.facing})
+    past.ctx.globalCompositeOperation='source-atop'
+    block(past.ctx,0,0,160,150,h.power?'#ffbd5b9c':'#58c6ff9c')
+    past.ctx.globalCompositeOperation='source-over'
+    trail.unshift(past)
+  }
+  muzzleFx(c,h,t)
+}
 export function render(c,g,input,reduced=false){
   const h=g.hero,t=g.t
   c.save()
+  block(c,0,0,W,H,ink)
+  if(!reduced&&g.kick>0){
+    const k=g.kick*17
+    c.translate(round(-cos(h.angle)*k),round(-sin(h.angle)*k))
+  }
   if(!reduced&&g.shake>0)c.translate(round(15*g.shake*sin(t*92)),round(16*g.shake*sin(t*131)))
   background(c,t,g.wave===5)
+  if(g.laser)block(c,0,0,W,H,'#13032c4a')
+  for(const e of g.enemies)warning(c,e)
   for(const w of g.warnings){
     block(c,w.x-5,41,10,262,'#f2214954')
     for(let j=0;j<20;j++)block(c,w.x-1,40+j*13,2,7,'#ff4565')
@@ -254,21 +300,9 @@ export function render(c,g,input,reduced=false){
       block(c,e.x-9,e.y-e.r-8,18,4,ink);block(c,e.x-8,e.y-e.r-7,Math.ceil(16*e.hp/e.maxHp),2,'#ff5b90')
     }
   }
-  for(const b of g.bolts){
-    c.save()
-    c.translate(round(b.x),round(b.y));c.rotate(b.angle)
-    block(c,-21,-1,20,3,b.power?'#ff8d2299':'#0bf9ffad')
-    block(c,-13,-2,15,5,b.power?'#f25b27':'#1578bd')
-    block(c,-10,-2,14,4,b.power?'#ffea3c':'#29fff7')
-    block(c,-6,-1,12,2,'#ffffff')
-    block(c,-1,-4,2,8,'#fffec8')
-    c.restore()
-  }
-  if(h.grounded)block(c,h.x-14,h.y-1,28,3,'#301341aa')
-  if(h.power)glow(c,h.x,h.y-22,39,'255,221,78',.64)
-  if(h.inv&&Math.floor(t*14)%2)c.globalAlpha=.5
-  drawWitch(c,{...h,t})
-  c.globalAlpha=1
+  for(const b of g.bolts)projectile(c,b,t)
+  drawPlayer(c,g,reduced)
+  beam(c,g,reduced)
   for(const b of g.bullets){
     glow(c,b.x,b.y,16,'255,0,70',.7)
     disk(c,b.x,b.y,b.r+2,ink);disk(c,b.x,b.y,b.r+1,'#ffeb9f')
@@ -282,11 +316,45 @@ export function render(c,g,input,reduced=false){
     else if(f.kind==='ring'){
       const r=f.r*(1-p*p)
       for(let a=0;a<2*PI;a+=.083)block(c,f.x+r*cos(a),f.y+r*sin(a)*.8,2,2,f.color)
-    }else if(f.kind==='star')spark(c,f.x,f.y,round(4*p),f.color)
+    }else if(['ray','blast','step'].includes(f.kind))impact(c,f,p)
+    else if(f.kind==='star')spark(c,f.x,f.y,round(4*p),f.color)
     else block(c,f.x,f.y,2,2,f.color)
   }
   c.restore()
   if(g.red&&!reduced)block(c,0,0,W,H,'rgba(255,25,96,'+g.red+')')
   hud(c,g)
   if(input.aim)reticle(c,input.aim,input.fire)
+}
+
+// An enlarged live sample uses the exact same sprites as combat.
+export function preview(c,t,reduced){
+  const index=Math.floor(t/2.25)%3
+  const u=t%2.25
+  const names=['ECHO WAVE','MAGNUM','LUNA BEAM']
+  c.save();c.scale(2,2)
+  block(c,0,0,204,132,'#180b47')
+  if(sky.complete&&sky.naturalWidth){
+    c.drawImage(backdrop,218,76,311,236,0,0,204,132)
+    block(c,0,0,204,132,'#16052961')
+  }
+  const x=49,y=115
+  const frame=u%(index===0?.57:1.03)
+  const h={x,y,t,angle:-.075,vx:index===1?0:196,facing:1,vy:0,grounded:true,
+    walk:t*13.5,beam:index===2?2.33-u:0,blast:index?'magnum':'echo',
+    recoil:index===2?.53:Math.max(0,(index===1?1.85:1)-frame*12),flash:Math.max(0,1-frame*10)}
+  c.drawImage(scenery,0,301,204,24,0,y-2,204,24)
+  const tip=drawWitch(c,h)
+  muzzleFx(c,h,t)
+  if(index===2){
+    beam(c,{hero:h,t,laser:{...tip,angle:h.angle,r:14*Math.min(1,u*5,(2.25-u)*7)}},reduced)
+  }else{
+    for(let i=0;i<(index===0?3:1);i++){
+      const age=frame-i*.105
+      if(age<0)continue
+      const dx=age*(index===1?364:290)
+      projectile(c,{x:tip.x+dx,y:tip.y+dx*h.angle,angle:h.angle,layer:i,type:h.blast,age},t)
+    }
+  }
+  c.restore()
+  return names[index]
 }

@@ -115,3 +115,40 @@ em{color:#ffde60;font-style:normal}
   #menu{font-size:min(1.15vw,2.12dvh)}
   #pad{bottom:2%}
 }
+
+/* A dedicated gauge stays outside the shooting area. */
+#beam{position:absolute;bottom:2.45%;right:2.2%;height:10.6%;width:23.4%;min-height:34px;display:grid;grid-template-columns:23% minmax(0,1fr);justify-content:stretch;grid-template-rows:58% 36%;gap:0 5%;padding:.45% 1.3% .6% .75%;border:2px solid #a7b0ed;box-shadow:0 0 0 2px #10072f,inset 0 -.18em #392875;border-radius:.5em;background:#170e4df5;color:#9cc4f8;font:clamp(9px,min(1.19vw,2.15dvh),24px) var(--pixel)}
+#beam svg{grid-row:1/3;align-self:center;width:96%;height:auto;color:#4e9dc9}
+#beam .topline{width:100%;display:flex;justify-content:space-between;gap:.15em}
+#amount{color:#fdf4ff}
+.gauge{height:75%;background:#453771;align-self:start;box-shadow:0 0 0 2px #0d0b2f;position:relative}
+.gauge i{display:block;position:relative;height:100%;width:var(--charge);background:linear-gradient(#b0ffff 0 35%,#3eebe9 35% 75%,#1496c6 75%)}
+.gauge:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#160a455e calc(10% - 2px) 10%)}
+#beam.ready,#beam.active{color:#fff39a;border-color:#ffec77;background:#3a1266;box-shadow:0 0 0 2px #110930,inset 0 0 .78em #db4888,0 0 .7em #ffa119}
+#beam.ready svg,#beam.active svg{color:#ffe42b}
+#beam.ready .gauge i,#beam.active .gauge i{background:linear-gradient(#fff9ce 0 30%,#ffdd4d 30% 70%,#ff8d0d 70%)}
+#notice{left:2.2%;right:auto;bottom:5%;font-size:clamp(9px,min(1.03vw,1.85dvh),21px)}
+#help .panel{max-height:97dvh;font-size:clamp(12px,min(2.6dvh,1.51vw),32px)}
+.lesson{display:flex;gap:1.6em;align-items:center;justify-content:center}
+.preview{position:relative;width:17em;box-shadow:0 0 0 2px #100734,0 0 0 3px #8463c9;overflow:hidden;border-radius:.4em}
+#demo{width:100%;height:auto}
+#demoName{position:absolute;right:.7em;bottom:.27em;text-shadow:0 .12em #221245;font:.72em var(--pixel);color:#fff493}
+#help .panel p{margin:.24em 0}
+@media(orientation:portrait){
+ #beam{min-height:0;height:13%;width:31%;bottom:1%;font-size:2.05vw;border-width:1px}
+ #help .panel{width:min(92vw,30em);font-size:clamp(11px,min(3.44vw,2.14dvh),19px);padding:1.1em}
+ .lesson{flex-direction:column;gap:.5em}
+ #help .guide{padding:.63em 0;gap:.5em 1em}
+ #help h2{margin:.35em 0 .76em}
+ .preview{width:min(54vw,28dvh)}
+}
+@media(max-height:460px) and (orientation:landscape){
+ #help .panel{font-size:min(3.24dvh,1.98vw);padding:.8em 1.6em}
+ #help h2{margin:0 0 .25em}
+ #back{margin-top:.82em}
+ #beam{height:12.7%;bottom:1.24%}
+}
+@media(max-width:520px) and (orientation:landscape){
+ #beam{font-size:1.6vw;min-height:0}
+ #pad button{font-size:4.1vw}
+}
