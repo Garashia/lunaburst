@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Battle, W, H, floor, ledges, grip, MAG_TIME, BEAM_TIME } from './battle.js?v=2'
+import { Battle, W, H, floor, ledges, grip, MAG_TIME, BEAM_TIME, LOSS_TIME } from './battle.js?v=3'
+import { TouchAssist, slide } from './touch.js?v=3'
 
 const hz = 120
 const dt = 1 / hz
@@ -431,6 +432,72 @@ function checkFinished(game, outcome) {
   advance(game, 3, { right: true, jump: true, aim: { x: 320, y: 72 }, fire: true })
   assert.deepEqual(result(), end)
 }
+
+test('touch assist starts with a thumb gesture, yields to manual aim and then stops', () => {
+  const { game } = arena()
+  const assist = new TouchAssist()
+  const far = foe(game, 'golem', 267)
+  const close = foe(game, 'golem', -170)
+  const point = (move = false,jump = false,manual = null) => assist.point(game,move,jump,manual)
+  assert.equal(point(),null)
+  assert.deepEqual(point(true),{x:close.x,y:close.y})
+  assert.equal(point(true,false,{x:far.x,y:far.y}),null)
+  game.t += .15
+  assert.ok(point())
+  game.t += .35
+  assert.equal(point(),null)
+  assert.ok(point(false,true))
+  close.hp = 0
+  assert.equal(point(true),null)
+  close.hp = 5
+  assist.reset()
+  assert.equal(point(),null)
+})
+
+test('a new nearby threat can interrupt a stable touch lock', () => {
+  const { game,hero } = arena()
+  const assist = new TouchAssist()
+  const left = foe(game,'golem',-190)
+  const right = foe(game,'golem',200)
+  const auto = () => assist.point(game,true,false,null)
+  assert.equal(auto().x,left.x)
+  right.x = hero.x + 189
+  assert.equal(auto().x,left.x)
+  right.x = hero.x + 97
+  assert.equal(auto().x,right.x)
+})
+
+test('the movement pad ignores small drift and rearms jump on a short return swipe', () => {
+  const p={role:'left',y0:97}
+  assert.ok(!slide(p,101,91,100))
+  assert.equal(p.role,'left')
+  assert.ok(slide(p,125,64,100))
+  assert.equal(p.role,'right')
+  assert.ok(!slide(p,137,36,100))
+  assert.ok(!slide(p,136,56,100))
+  assert.ok(slide(p,70,30,100))
+  assert.equal(p.role,'left')
+})
+
+test('a fatal hit ends a beam, freezes the battle and runs the defeat clock once', () => {
+  const { game,hero,sounds } = arena()
+  game.charge(100)
+  game.tick(dt,{beam:true})
+  advance(game,.35)
+  assert.ok(game.laser)
+  hero.hp=1
+  bullet(game,0,grip-13)
+  game.tick(dt)
+  assert.equal(game.outcome,'lose')
+  assert.ok(!game.laser&&!hero.beam&&!sounds.includes('hurt'))
+  const state=JSON.stringify([hero,game.score,game.t])
+  assert.equal(game.lossTime,0)
+  advance(game,2,{jump:true,beam:true,right:true})
+  assert.ok(game.lossTime<LOSS_TIME && game.lossTime>1.99)
+  advance(game,1,{left:true,fire:true,aim:{x:30,y:45}})
+  assert.equal(game.lossTime,LOSS_TIME)
+  assert.equal(JSON.stringify([hero,game.score,game.t]),state)
+})
 
 test('an idle player can lose, with no further damage or input after the result', () => {
   const game = new Battle()

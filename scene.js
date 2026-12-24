@@ -1,7 +1,8 @@
-import {ledges,W,H,floor,MAG_TIME} from './battle.js?v=2'
-import {drawMonster} from './monsters.js?v=2'
-import {muzzleFx,projectile,impact,beam,warning} from './effects.js?v=2'
-import {drawWitch,stampWitch} from './witch.js?v=2'
+import {ledges,W,H,floor,MAG_TIME} from './battle.js?v=3'
+import {drawMonster} from './monsters.js?v=3'
+import {muzzleFx,projectile,impact,beam,warning} from './effects.js?v=3'
+import {drawWitch,stampWitch} from './witch.js?v=3'
+import {drawDefeat} from './defeat.js?v=3'
 const {PI,abs,round,sin,cos}=Math
 const ink='#150d37', sun='#fff08a', ice='#68ffff'
 const sky=new Image()
@@ -271,7 +272,7 @@ function drawPlayer(c,g,reduced){
   }
   muzzleFx(c,h,t)
 }
-export function render(c,g,input,reduced=false){
+function battlefield(c,g,reduced){
   const h=g.hero,t=g.t
   c.save()
   block(c,0,0,W,H,ink)
@@ -301,7 +302,7 @@ export function render(c,g,input,reduced=false){
     }
   }
   for(const b of g.bolts)projectile(c,b,t)
-  drawPlayer(c,g,reduced)
+  if(g.outcome!=='lose')drawPlayer(c,g,reduced)
   beam(c,g,reduced)
   for(const b of g.bullets){
     glow(c,b.x,b.y,16,'255,0,70',.7)
@@ -321,9 +322,22 @@ export function render(c,g,input,reduced=false){
     else block(c,f.x,f.y,2,2,f.color)
   }
   c.restore()
+}
+export function render(c,g,input,reduced=false){
+  if(g.outcome==='lose'){
+    drawDefeat(c,g,reduced,battlefield)
+    return
+  }
+  battlefield(c,g,reduced)
   if(g.red&&!reduced)block(c,0,0,W,H,'rgba(255,25,96,'+g.red+')')
   hud(c,g)
-  if(input.aim)reticle(c,input.aim,input.fire)
+  if(input.aim&&!input.auto)reticle(c,input.aim,input.fire)
+  else if(input.auto){
+    for(const i of [-1,1])for(const j of [-1,1]){
+      const x=input.aim.x+17*i,y=input.aim.y+17*j
+      block(c,x,y,-i*5,1,'#8fffff');block(c,x,y,1,-j*5,'#8fffff')
+    }
+  }
 }
 
 // An enlarged live sample uses the exact same sprites as combat.

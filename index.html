@@ -9,7 +9,7 @@
 <link rel="icon" href="./assets/star.svg">
 <link rel="preload" href="./assets/pixel.woff2" as="font" crossorigin>
 <link rel="preload" href="./assets/title.webp" as="image">
-<link rel="stylesheet" href="./game.css?v=2">
+<link rel="stylesheet" href="./game.css?v=3">
 </head>
 <body>
 <main>
@@ -17,16 +17,18 @@
   <section id="arena" hidden>
     <canvas id="screen" width="1280" height="720" aria-label="ルナバーストの戦闘画面"></canvas>
     <div id="notice" hidden></div>
-    <button id="beam" aria-label="ビーム発射" aria-disabled="true">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 6h6l2 3h7l3-5 1 5h5v6h-5l-1 5-3-5H8l-2 3H0l4-6Z"/><path fill="#fff" d="M6 11h17v2H6Z"/></svg>
-      <span class="topline">BEAM<span id="amount">0%</span></span><span class="gauge"><i></i></span>
-    </button>
     <div id="pad">
-      <button id="left" aria-label="左へ移動"><svg viewBox="0 0 16 16"><path d="M9 2H7v2H5v2H3v4h2v2h2v2h2v-4h5V6H9Z"/></svg></button>
-      <button id="right" aria-label="右へ移動"><svg viewBox="0 0 16 16"><path d="M7 2h2v2h2v2h2v4h-2v2H9v2H7v-4H2V6h5Z"/></svg></button>
+      <div id="move">
+        <button id="left" aria-label="左へ移動"><svg viewBox="0 0 16 16"><path d="M9 2H7v2H5v2H3v4h2v2h2v2h2v-4h5V6H9Z"/></svg></button>
+        <button id="right" aria-label="右へ移動"><svg viewBox="0 0 16 16"><path d="M7 2h2v2h2v2h2v4h-2v2H9v2H7v-4H2V6h5Z"/></svg></button>
+      </div>
+      <button id="beam" aria-label="ビーム発射" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 6h6l2 3h7l3-5 1 5h5v6h-5l-1 5-3-5H8l-2 3H0l4-6Z"/><path fill="#fff" d="M6 11h17v2H6Z"/></svg>
+        <span class="topline">BEAM<span id="amount">0%</span></span><span class="gauge"><i></i></span>
+      </button>
       <button id="jump" aria-label="ジャンプ"><svg viewBox="0 0 16 16"><path d="M6 2h4v2h2v2h2v2h-4v4H6V8H2V6h2V4h2Zm0 11h4v2H6Z"/></svg></button>
     </div>
-    <div id="portraitGuide">狙う場所を長押しして連射！<span>移動ボタンを上に滑らせるとジャンプ</span></div>
+    <div id="portraitGuide"><strong id="aimHint"></strong><span>移動ボタンを上に滑らせてもジャンプできます</span></div>
   </section>
   <section id="title">
     <div id="keyart"></div><div id="sparkles"></div>
@@ -51,6 +53,7 @@
       <h2 id="caption">PAUSE</h2>
       <div id="result" hidden></div>
       <button class="primary" id="resume"><i></i>つづける</button>
+      <button class="second" id="assist" aria-pressed="true" hidden>移動中の自動射撃 <b>ON</b></button>
       <button class="primary" id="retry" hidden><i></i>もう一度</button>
       <button class="second" id="info">あそびかた</button>
       <button class="second" id="home">タイトルへ</button>
@@ -62,17 +65,18 @@
       <div class="lesson">
         <div class="preview"><canvas id="demo" width="408" height="264" aria-label="射撃アニメーション"></canvas><span id="demoName">ECHO WAVE</span></div>
         <div class="guide">
-          <strong>移動</strong><span><span class="touch">左下の ◀ ▶</span><span class="desktop">← → キー / A・D</span></span>
-          <strong>ジャンプ</strong><span><span class="touch">↑ または移動中に上スワイプ</span><span class="desktop">スペース / W / ↑</span><br>空中でもう一度で二段ジャンプ</span>
-          <strong>連射</strong><span class="touch">狙う場所を長押ししてドラッグ</span><span class="desktop">マウスで狙って左ボタン長押し</span>
+          <strong>移動</strong><span><span class="touch">左下の ◀ ▶ を指でスライド</span><span class="desktop">← → キー / A・D</span></span>
+          <strong>ジャンプ</strong><span><span class="touch">右下の ↑ か移動中に上スワイプ</span><span class="desktop">スペース / W / ↑</span><br>空中でもう一度で二段ジャンプ</span>
+          <strong>連射</strong><span class="touch">走る・跳ぶと近くの敵を自動攻撃<br>画面を長押しすると手動で狙えます</span><span class="desktop">マウスで狙って左ボタン長押し</span>
           <strong>ビーム</strong><span>命中でためて <span class="touch">右下の BEAM をタップ</span><span class="desktop">E キー / 右クリック</span><br>発射中も照準を動かせます</span>
         </div>
       </div>
+      <p class="touch">自動射撃は一時停止メニューで切り替えられます。</p>
       <p>連射に真空波とマグナムが追加。<em>★ 5個</em>で3方向射撃！</p>
       <p>ハートで回復しながら、5ウェーブ目の黒猫王を倒そう。</p>
       <button id="back" class="primary">とじる</button>
     </section>
   </div>
 </main>
-<script type="module" src="./main.js?v=2"></script>
+<script type="module" src="./main.js?v=3"></script>
 </body></html>

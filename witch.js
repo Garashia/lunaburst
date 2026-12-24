@@ -166,7 +166,7 @@ function hat(){
 }
 
 // Three-quarter face. Coordinates relative to the bridge of the nose.
-function face(blink,gaze,smile){
+function face(blink,gaze,smile,shock=0){
   // Forehead, shadow below bangs and warm reflected light.
   O(s3,-11,-10,-6,-14,6,-14,12,-10,13,-4,12,1,13,3,12,6,8,11,5,12,-3,9,-8,6,-12,0)
   P(s4,-7,-4,-1,-7,11,-7,11,1,12,4,10,7,6,10,2,9,-6,4)
@@ -175,13 +175,26 @@ function face(blink,gaze,smile){
   L(s2,-3,4,0,4)
   L(s2,11,4,12,4)
   dot(s1,8,4)
-  if(smile){
+  if(shock>0&&shock<.54){
+    O(s0,3,7,4,5,7,5,8,6,7,9,5,9)
+    L(r3,5,8,7,8)
+    L(white,4,5,7,5)
+  }else if(shock){
+    L(s0,3,7,5,6,7,6,8,7)
+  }else if(smile){
     P(s0,3,6,8,6,6,9,5,9)
     L(r3,5,8,6,8); L(white,5,6,7,6)
   }else L(s0,4,7,6,7,8,6)
   L(p1,-4,-5,0,-5,3,-4)
   L(p1,9,-4,11,-5)
-  if(!blink){
+  if(shock>0&&shock<.58){
+    // Squeezed eyes relax to closed lashes as she folds in.
+    P(ink,-5,-2,4,0,4,1,-4,3,0,1,-3,0)
+    P(ink,13,-2,8,0,8,1,13,2,11,0)
+    L(ink,-3,-4,1,-3,3,-2)
+    L(ink,9,-2,12,-4)
+    dot(white,-4,3)
+  }else if(!blink){
     P(white,-3,-1,2,-2,4,0,3,3,-1,3)
     P(white,8,0,10,-2,12,-2,11,2,9,2)
     // Dark lashes and blue-green irises.
@@ -431,6 +444,13 @@ function glove(){
   L(k4,1,0,5,-1)
   L(k4,1,3,4,2)
 }
+function openGlove(){
+  O(k2,5,-4,-1,-6,-6,-12,-8,-11,-7,-6,-15,-8,-16,-6,-10,-3,-18,-3,-19,0,-11,1,-16,3,-15,5,-8,4,-12,7,-10,8,-3,6,5,5)
+  P(k4,3,-3,-2,-4,-7,-10,-5,-5,-12,-6,-6,-2,-16,-2,-7,1,-12,4,-4,2,1,3)
+  L(k5,-13,-7,-8,-5,-5,-5)
+  L(k5,-16,-3,-9,-2)
+  L(k1,-7,6,-2,4,4,4)
+}
 function arm(sx,sy,x,y,front){
   const dx=x-sx,dy=y-sy,d=hypot(dx,dy)||1
   const reach=front?mix(24,29,clamp((dy-12)/12,0,1)):25
@@ -464,6 +484,10 @@ function arm(sx,sy,x,y,front){
   },1,hypot(x-ex,y-ey)/25)
 }
 let image,sprite,context
+function smooth(lo,hi,t){
+  const f=clamp((t-lo)/(hi-lo),0,1)
+  return f*f*(3-2*f)
+}
 export function drawWitch(ctx,h){
   const {t=0,walk=0,grounded=true,vx=0,vy=0,angle=0,facing=1,recoil=0,land=0,spring=0,beam=0}=h
   if(!sprite){
@@ -477,43 +501,81 @@ export function drawWitch(ctx,h){
   const phase=walk*(wind<0?-1:1)
   const air=grounded?null:clamp(.5+vy/460,0,1)
   const bounce=run*(2+3*cos(2*phase-.8))
-  const hip=-82+round(land*9+bounce+(grounded?0:1)+max(0,recoil-.95)*2)
-  const lean=.055+wind*.13-recoil*.045+land*.1
+  let hip=-82+round(land*9+bounce+(grounded?0:1)+max(0,recoil-.95)*2)
+  let lean=.055+wind*.13-recoil*.045+land*.1
   const lag=clamp(spring*1.3+run*1.65*sin(walk*2-.8)+sin(t*3-.4)*.75+recoil*.7,-3,3)
   const heightChange=sin(t*3)*.9-run
   const b=barrel(angle,facing,recoil)
-  const headX=sin(lean)*67,headY=hip-67*cos(lean)+heightChange
   const flow=sin(t*5)+spring
-  const lift=6+abs(wind)*20+flow*1.45+vy*.016
+  let lift=6+abs(wind)*20+flow*1.45+vy*.016
+  const right=step(phase+PI,run,air,false,land),left=step(phase,run,air,true,land)
+  let bx=-23-abs(wind)*(13+4*sin(phase)),by=hip-3-abs(wind)*(14+11*sin(phase-.3))
+  let tilt=b.a*.14,hatLift=-12+flow*.35,hatAngle=0,hem=flow-abs(wind)*6,knee=run*7+(!grounded?7:0)
+  const k=clamp(h.ko||0,0,1)
+  if(k){
+    // Impact, recoil and tuck. The boots lag the hands, then the brim
+    // settles last. Blend from the actual run/jump frame and firing angle.
+    const recoilPose=smooth(0,.31,k),tuck=smooth(.39,.91,k)
+    const sweep=smooth(0,.38,k),fold=smooth(.45,.9,k)
+    const billow=smooth(.18,.65,k)
+    hip=mix(hip,-76-9*tuck,recoilPose)
+    lean=mix(lean,-.35+.59*tuck,recoilPose)
+    tilt=mix(tilt,-.55+1.16*smooth(.32,.84,k),smooth(0,.25,k))
+    hatLift-=13*sin(PI*smooth(.06,.77,k))
+    hatAngle=.19*sin(PI*smooth(.1,.55,k))-.16*sin(PI*smooth(.49,.99,k))
+    lift=mix(lift,1+38*billow,recoilPose)
+    hem=mix(hem,2-9*billow,recoilPose)
+    knee=mix(knee,6+5*fold,sweep)
+    const ankle=(a,x,y,angle)=>{
+      a[0]=mix(a[0],x,sweep)
+      a[1]=mix(a[1],hip+y,sweep)
+      a[2]=mix(a[2],angle,sweep)
+    }
+    ankle(right,49-29*fold,47-9*fold,.13+.44*fold)
+    ankle(left,8-21*fold,62-34*fold,.85+.35*fold)
+    // The magic gun stays in her hand. Pivot around the grip.
+    const shoulderX=43*sin(lean),shoulderY=hip-43*cos(lean)+heightChange
+    const angle=mix(b.a,-.63+1.22*smooth(.30,.83,k),sweep)
+    const gx=shoulderX+37-9*tuck,gy=shoulderY-14+32*tuck
+    b.a=angle
+    b.x=mix(b.x,gx+9*sin(angle),sweep)
+    b.y=mix(b.y,gy-9*cos(angle),sweep)
+    bx=mix(bx,mix(shoulderX-33,gx+13,tuck),recoilPose)
+    by=mix(by,mix(shoulderY+31,gy+13,tuck),recoilPose)
+  }
+  const headX=sin(lean)*67,headY=hip-67*cos(lean)+heightChange
   pose(0,hip,lean,()=>cape(flow,lift))
   pose(headX,headY,-.05,()=>{
     hair(t,wind,lift)
   })
-  const right=step(phase+PI,run,air,false,land),left=step(phase,run,air,true,land)
   leg(hip,right,false)
   leg(hip,left,true)
-  const sx=sin(lean)*43,sy=hip-43+heightChange
-  const bx=-23-abs(wind)*(13+4*sin(phase)),by=hip-3-abs(wind)*(14+11*sin(phase-.3))
+  const sx=sin(lean)*43,sy=hip-43*(k?cos(lean):1)+heightChange
   arm(sx+7,sy,bx,by,false)
-  pose(bx,by,0,glove)
+  pose(bx,by,0,k>.09&&k<.61?openGlove:glove)
   pose(0,hip,lean,()=>{
     pose(0,heightChange,0,()=>torso(lag))
-    skirt(flow-abs(wind)*6,run*7+(!grounded?7:0))
+    skirt(hem,knee)
   })
-  pose(headX,headY,b.a*.14,()=>{
-    const hatLift=-12+flow*.35
-    pose(0,hatLift,0,underside)
-    pose(0,-1,0,()=>face(t%3.8>3.66,round(sin(b.a)*.65),h.flash>.12||beam>0),1.08,1.1)
-    pose(0,hatLift,0,hat)
+  pose(headX,headY,tilt,()=>{
+    pose(0,hatLift,hatAngle,underside)
+    if(k){
+      E(p2,-2,-8,16,14,ink)
+      E(p4,0,-12,12,8)
+      L(p6,-9,-17,-6,-18,-2,-19)
+    }
+    pose(0,-1,0,()=>face(k>0||t%3.8>3.66,round(sin(b.a)*.65),h.flash>.12||beam>0,k),1.08,1.1)
+    pose(0,hatLift,hatAngle,hat)
   })
   const gx=b.x-9*sin(b.a),gy=b.y+9*cos(b.a)
   arm(sx-6,sy,gx,gy,true)
   pose(b.x,b.y,b.a,()=>{
-    blaster(min(1,recoil),beam>0||recoil>1)
+    blaster(k?0:min(1,recoil),beam>0||recoil>1)
     pose(0,9,0,glove)
   })
   context.putImageData(image,0,0)
   stampWitch(ctx,h)
+  if(k)return {x:h.x+.5*facing*(b.x+44*cos(b.a)),y:h.y+.5*(b.y+44*sin(b.a))}
   return muzzle(h)
 }
 

@@ -1,7 +1,8 @@
-import {Battle,W,H,clamp,BEAM_TIME} from './battle.js?v=2'
-import {Music} from './music.js?v=2'
-import {render,preview} from './scene.js?v=2'
-import {drawLogo} from './logo.js?v=2'
+import {Battle,W,H,clamp,BEAM_TIME,LOSS_TIME} from './battle.js?v=3'
+import {Music} from './music.js?v=3'
+import {render,preview} from './scene.js?v=3'
+import {drawLogo} from './logo.js?v=3'
+import {TouchAssist,slide} from './touch.js?v=3'
 
 const $=id=>document.getElementById(id)
 const screen=$('screen'), ctx=screen.getContext('2d',{alpha:false})
@@ -10,9 +11,12 @@ ctx.imageSmoothingEnabled=false
 const demo=$('demo').getContext('2d')
 const music=new Music()
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-let mode='title',game,input,lastTime,accum=0,ending=0
+let mode='title',game,input,lastTime,accum=0,winTime=0
 const fixed=1/120
 const keys=new Set(), contacts=new Map()
+const controls=['left','right','jump','beam'].map($)
+const assist=new TouchAssist()
+let assisted=read('assist')!=='0'
 let hover=null,tap=null,jump=false,beamRequest=false,helpStart=0,prevDemo=0
 const jumpKeys=['Space','ArrowUp','KeyW']
 const gameKeys=[...jumpKeys,'ArrowLeft','ArrowRight','KeyA','KeyD']
@@ -23,6 +27,19 @@ const score=v=>String(v).padStart(6,'0')
 $('best').textContent=score(highScore)
 const isMobile=()=>document.body.classList.contains('mobile')
 document.body.classList.toggle('mobile',matchMedia('(any-pointer: coarse)').matches||navigator.maxTouchPoints>0)
+function syncAssist(){
+  const el=$('assist')
+  el.setAttribute('aria-pressed',assisted)
+  el.querySelector('b').textContent=assisted?'ON':'OFF'
+  $('aimHint').textContent=assisted?'移動中は自動射撃　狙うときは画面を長押し':'狙う場所を長押しして連射！'
+}
+syncAssist()
+$('assist').onclick=()=>{
+  assisted=!assisted
+  write('assist',+assisted)
+  syncAssist()
+  music.fx('select')
+}
 drawLogo($('logo'))
 $('smallLogo').getContext('2d').drawImage($('logo'),0,0)
 for(let i=0;i<28;i++){
@@ -57,11 +74,12 @@ full.onclick=async()=>{
 }
 function resetControls(){
   contacts.clear()
+  assist.reset()
   keys.clear()
   hover=tap=null
   jump=beamRequest=false
   input={}
-  for(const button of $('pad').children)button.classList.remove('down')
+  for(const button of controls)button.classList.remove('down')
 }
 function wake(){
   lastTime=performance.now()
@@ -75,11 +93,14 @@ function setMode(name){
   $('title').hidden=name!=='title'
   $('arena').hidden=name==='title'
   $('dialog').hidden=name==='play'||name==='title'||name==='ending'
+  $('dialog').classList.toggle('lost',name==='result'&&game.outcome==='lose')
   $('pause').hidden=name!=='play'
   $('help').hidden=true
   document.body.classList.toggle('playing',name!=='title')
   $('pad').hidden=name!=='play'
-  $('beam').hidden=name!=='play'
+  $('portraitGuide').hidden=name!=='play'
+  $('assist').hidden=name!=='pause'||!isMobile()
+  $('notice').hidden=true
   $('tools').hidden=name==='ending'
   $('result').hidden=$('retry').hidden=name!=='result'
   $('resume').hidden=$('info').hidden=name!=='pause'
@@ -92,7 +113,7 @@ function start(){
     music.fx(name)
   })
   music.track('game');music.fx('start')
-  $('notice').textContent='← → 移動　 SPACE ジャンプ　 長押しで連射'
+  $('notice').textContent=isMobile()?$('aimHint').textContent:'← → 移動　 SPACE ジャンプ　 長押しで連射'
   $('notice').hidden=false
   updateBeam()
   render(ctx,game,input)
@@ -109,7 +130,7 @@ function resume(){
 }
 function finish(){
   setMode('ending')
-  ending=.94
+  winTime=.94
   music.track('silent')
   music.fx(game.outcome)
   const win=game.outcome==='win'
@@ -143,7 +164,8 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden)pause()
   music.pause(document.hidden||mode==='pause')
 })
-window.addEventListener('resize',()=>{if(mode==='play')resetControls()})
+// Browser chrome can resize the viewport while both thumbs are held down.
+window.addEventListener('orientationchange',resetControls)
 window.addEventListener('keydown',e=>{
   const key=e.code
   if(e.ctrlKey||e.metaKey||e.altKey)return
@@ -193,7 +215,8 @@ function beginContact(e){
   const el=e.currentTarget
   el.setPointerCapture(e.pointerId)
   const role=el===screen?'aim':el.id
-  const p={role,y0:e.clientY,x0:e.clientX}
+  const p={role,y0:e.clientY,x0:e.clientX,touch:e.pointerType==='touch'}
+  if(p.touch)hover=null
   if(role==='beam'){
     beamRequest=true
     hover=null
@@ -209,14 +232,11 @@ function moveContact(e){
   const p=contacts.get(e.pointerId)
   // A second mouse button changes pointer state without a new pointerdown.
   if(e.button===2&&(e.buttons&2)&&e.currentTarget===screen)beamRequest=true
-  if(p?.role==='beam'&&Math.hypot(e.clientY-p.y0,e.clientX-p.x0)>14)p.role='aim'
+  if(p?.role==='beam'&&Math.hypot(e.clientY-p.y0,e.clientX-p.x0)>16)p.role='aim'
   if(p?.role==='aim')p.target=point(e)
   else if(p&&(p.role==='left'||p.role==='right')){
-    const left=$('left').getBoundingClientRect(),right=$('right').getBoundingClientRect()
-    p.role=e.clientX<(left.right+right.left)/2?'left':'right'
-    const dy=p.y0-e.clientY
-    if(!p.up&&dy>left.height*.45){jump=true;p.up=true}
-    if(p.up&&dy<left.height*.22)p.up=false
+    const bounds=$('move').getBoundingClientRect()
+    if(slide(p,e.clientX,e.clientY,bounds.left+bounds.width*.5))jump=true
   }else if(!p&&e.pointerType==='mouse'&&e.target===screen)hover=point(e)
 }
 function endContact(e){
@@ -226,7 +246,7 @@ function endContact(e){
   if(e.type!=='pointerup'&&p.role==='aim')tap=null
   contacts.delete(e.pointerId)
 }
-for(const el of [screen,$('beam'),...$('pad').children]){
+for(const el of [screen,...controls]){
   el.onpointerdown=beginContact
   el.onpointermove=moveContact
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=endContact
@@ -254,10 +274,12 @@ function poll(){
   const touches=[...contacts.values()]
   const held=k=>touches.some(p=>p.role===k)
   const aim=touches.filter(p=>p.role==='aim').at(-1)?.target||tap
-  for(const el of $('pad').children)el.classList.toggle('down',held(el.id))
+  const moving=touches.some(p=>p.touch&&(p.role==='left'||p.role==='right'||p.role==='jump'))
+  const auto=assisted&&isMobile()?assist.point(game,moving,jump&&!jumpKeys.some(k=>keys.has(k)),aim||hover):null
+  for(const el of controls)el.classList.toggle('down',held(el.id))
   input={left:held('left')||keys.has('ArrowLeft')||keys.has('KeyA'),
     right:held('right')||keys.has('ArrowRight')||keys.has('KeyD'),
-    jump,beam:beamRequest,aim:aim||hover,fire:!!aim}
+    jump,beam:beamRequest,aim:aim||hover||auto,fire:!!(aim||auto),auto:!!auto}
 }
 function frame(time){
   requestAnimationFrame(frame)
@@ -280,7 +302,10 @@ function frame(time){
   }
   updateBeam()
   render(ctx,game,input,reduce.matches)
-  if(!$('notice').hidden&&(game.t>8||game.score>0||isMobile()))$('notice').hidden=true
-  if(mode==='ending'&&(ending-=dt)<=0)setMode('result')
+  if(!$('notice').hidden&&(game.t>(isMobile()?2.4:8)||game.score>0||input.fire))$('notice').hidden=true
+  if(mode==='ending'){
+    if(game.outcome==='win')winTime-=dt
+    if(game.lossTime>=LOSS_TIME||winTime<=0)setMode('result')
+  }
 }
 requestAnimationFrame(frame)

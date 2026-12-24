@@ -363,6 +363,53 @@ export class Music {
     if (bar%8===0 && i===0) this.sample(t,'air',.085,.54,this.left)
   }
 
+  // Reprise the battle's A–C–E call backwards, timed to the 2.35s moon break.
+  defeat(t) {
+    const hit = (at,wave,pitch,len,level,hold=0,attack=.004,out=this.master) => {
+      const f = hz(pitch)
+      this.note(t+at,wave,f,len,level,out,f,hold,attack)
+    }
+    // The last hit cuts off sharply. Leave a breath before the lift.
+    this.sample(t,'kick',.29,1.74)
+    this.sample(t,'air',.19,2.55)
+    this.note(t,this.pulse,665,.105,.163,this.master,68,.038,.002)
+
+    // The lead falls as the glow climbs from Fmaj7 into E7.
+    hit(.15,this.bass,53,.62,.124,.32)
+    for (const [i,n] of [76,72,69].entries()){
+      hit(.15+.15*i,this.flute,n,.255,.124,.099)
+      hit(.16+.15*i,'triangle',n-12,.27,.056,.095)
+      hit(.16+.15*i,this.bell,[65,69,72][i],.31,.053)
+    }
+    hit(.60,this.flute,68,.44,.109,.247)
+    hit(.60,this.bass,52,.46,.107,.23)
+    hit(.45,'sine',83,.56,.061,.34,.303)
+    hit(.75,this.bell,88,.44,.095)
+    hit(.78,this.bell,92,.37,.050)
+
+    // Crystal fracture, then alternating trails of the same notes an octave up.
+    const tails = [-.56,.56].map(side => {
+      if (!this.ctx.createStereoPanner) return this.master
+      const pan = this.ctx.createStereoPanner()
+      pan.pan.value = side
+      pan.connect(this.master)
+      return pan
+    })
+    this.sample(t+1.05,'tick',.23,1.4)
+    this.sample(t+1.05,'air',.15,.72)
+    hit(1.05,this.bass,40,.61,.146,.27)
+    for (const [i,n] of [88,86,83,80,76,74,71,68].entries()){
+      const at = 1.05+i*.075
+      hit(at,this.bell,n,.285,.105-i*.004,.04)
+      hit(at+.081,'sine',n+12,.27,.037-i*.003,0,.003,tails[i%2])
+    }
+    // Resolve to A minor. The last overtone dies away before the retry prompt.
+    hit(1.65,this.bass,45,.69,.15,.26)
+    hit(1.65,this.flute,69,.66,.107,.244)
+    for (const [i,n] of [57,60,64,76,81].entries())
+      hit(1.65+i*.041,this.bell,n,.51,.079-i*.008)
+  }
+
   fx(name) {
     if (!this.ctx || !this.enabled || this.paused) return
     const t = this.ctx.currentTime+.002
@@ -443,10 +490,7 @@ export class Music {
           sweep(this.pulse,218,133,.33,.1,i)
         }
         break
-      case 'lose':
-        bells([76,72,69,68,64,57],.163,.54,.109)
-        bells([57,52,45],.408,.9,.091)
-        break
+      case 'lose': this.defeat(t); break
       case 'win':
         bells([69,72,76,79,81,84,88,91,96],.094,.59,.109)
         bells([41,43,48],.282,1.03,.151)

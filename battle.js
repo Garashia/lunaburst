@@ -1,9 +1,10 @@
-import {muzzle} from './witch.js?v=2'
+import {muzzle} from './witch.js?v=3'
 
 export const W=640,H=360,floor=303,grip=55
 export const ledges=[[0,floor,W],[58,218,144],[438,218,144],[248,137,144]]
 export const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 export const BEAM_TIME=2.4, MAG_TIME=1.5
+export const LOSS_TIME=2.35
 const {sin,cos,atan2,hypot,abs,PI}=Math
 const decay=(x,dt)=>Math.max(0,x-dt)
 const approach=(a,b,s)=>a+clamp(b-a,-s,s)
@@ -35,6 +36,7 @@ export class Battle{
     this.t=this.score=this.kills=this.serial=this.combo=this.streak=this.bestCombo=this.shake=this.red=0
     this.freeze=this.kick=this.ghostTime=0
     this.outcome=''
+    this.lossTime=0
     this.hero={x:320,y:floor,vx:0,vy:0,walk:0,jumps:1,grounded:true,coyote:.09,buffer:0,
       angle:-.25,facing:1,cd:0,recoil:0,hp:5,inv:0,power:0,stars:0,land:0,spring:0,springV:0,
       beam:0,meter:0,rounds:0,mag:0,flash:0,blast:'star',fireBuffer:0}
@@ -346,11 +348,19 @@ export class Battle{
     const h=this.hero
     if(h.inv>0||this.outcome||h.beam>BEAM_TIME-.25)return
     h.inv=1.48;h.hp--;this.combo=0
+    if(!h.hp){
+      // Stop on the exact final frame. The coda has its own clock.
+      this.outcome='lose'
+      h.beam=h.flash=h.fireBuffer=0
+      this.laser=null
+      this.bolts=[];this.effects=[];this.warnings=[]
+      this.kick=this.shake=this.red=this.freeze=this.banner=0
+      return
+    }
     this.red=.27;this.shake=.19
     this.sound('hurt')
     this.ring(h.x,h.y-39,'#ff9a95',40)
     this.burst(h.x,h.y-39,'#ff486a',16,135)
-    if(!h.hp)this.outcome='lose'
   }
   defeat(e){
     const h=this.hero,boss=e.type==='boss'
@@ -477,6 +487,10 @@ export class Battle{
     })
   }
   tick(dt,input={}){
+    if(this.outcome==='lose'){
+      this.lossTime=Math.min(LOSS_TIME,this.lossTime+dt)
+      return
+    }
     // Capture short gestures even while a strong impact briefly holds the frame.
     if(this.freeze>0){
       this.freeze=decay(this.freeze,dt)
@@ -511,7 +525,10 @@ export class Battle{
     this.projectiles(dt)
     if(this.outcome)return
     this.enemies=this.enemies.filter(e=>e.hp>0)
-    for(const e of this.enemies)this.enemy(e,dt)
+    for(const e of this.enemies){
+      this.enemy(e,dt)
+      if(this.outcome)return
+    }
     this.warnings=this.warnings.filter(w=>{
       w.ttl-=dt
       if(w.ttl>0)return true
